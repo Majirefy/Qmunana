@@ -2,6 +2,13 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 0.1.1 — 2026-12-07
+
+### 变更
+
+- 全新 Qmunana 应用图标（像素金币 + 绿色音符），透明背景，去除外部星点；
+- 同步更新 Store tile/icon 资产。
+
 ## 0.1.0 — 2026-12-07
 
 首个公开里程碑，提供 BananaOS Store 包。

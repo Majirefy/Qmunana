@@ -2,7 +2,7 @@
 
 **[English](ROADMAP.md) · [简体中文](ROADMAP.zh-CN.md)**
 
-## v0.1.0 — Milestone 1 (done)
+## v0.1.0 / v0.1.1 — Milestone 1 (done)
 
 - [x] Dual-screen KMSDRM/GLES player, top cover + KTV lyrics
 - [x] Bottom touch tab bar (Now Playing / Daily / Liked / Playlists / Settings)
@@ -13,6 +13,7 @@
 - [x] Sleep timer, brightness, system volume
 - [x] Lid open/close recovery, bottom backlight keeper, aw88166 watch
 - [x] Store package, catalog entry, icons, screenshots, validation
+- [x] New pixel-art Qmunana icon (v0.1.1)
 
 ## v0.2 — Library and cache
 
