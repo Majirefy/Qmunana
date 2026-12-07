@@ -46,6 +46,7 @@ Release asset: [Qmunana-1.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/r
 | `SELECT` | Open queue overlay |
 | `B` | Quit (from player page) |
 | Touch | Tabs, progress drag, transport, queue scroll, playlist select |
+| Long-press queue row | Release = actions; drag = reorder |
 | `VOL±` | System volume (system OSD) |
 
 ## Install
@@ -121,9 +122,17 @@ resume file stay in the app's `data/` and `cache/` folders. There is no telemetr
 ## Known limitations
 
 - QQ Music APIs are unofficial and can change or rate-limit.
-- Liked pagination is implemented; playlist pagination is not yet.
-- Cache eviction/LRU, queue editing and lyric offset/translation are on the roadmap.
-- The current 320K path depends on the account's playable quality.
+- Liked songs and playlists both page 30 songs at a time. Liked resume scans up to 600 songs;
+  a playlist resume can only match a track inside the first 30 loaded items.
+- The Hot Chart tab loads only the first 12 tracks; chart paging is not implemented yet.
+- The cover/blur/lyric texture LRU is capped at 6 tracks; there is no total app-cache size
+  limit or clear-cache UI yet.
+- Queue order/edits are session-only. Restart restores the source, current song and position,
+  not the full edited queue.
+- Lyric offset is global to the session and is not saved per song. Translation appears only
+  when QQ supplies a `trans` lyric, with no romanization toggle.
+- Audio quality follows the account's 320K path; there is no quality selector or offline
+  download mode.
 - The Store catalog entry needs a one-time merge into the BananaOS upstream catalog.
 
 ## Credits
