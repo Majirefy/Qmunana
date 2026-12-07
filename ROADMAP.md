@@ -1,5 +1,7 @@
 # Qmunana roadmap
 
+**[English](ROADMAP.md) · [简体中文](ROADMAP.zh-CN.md)**
+
 ## v0.1.0 — Milestone 1 (done)
 
 - [x] Dual-screen KMSDRM/GLES player, top cover + KTV lyrics

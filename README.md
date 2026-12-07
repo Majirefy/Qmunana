@@ -1,5 +1,7 @@
 # Qmunana
 
+**[English](README.md) · [简体中文](README.zh-CN.md)**
+
 **QQ Music, on both screens of the RG DS Plus.**
 
 Qmunana is an unofficial, native dual-screen QQ Music client for **BananaOS 0.6.0** on the

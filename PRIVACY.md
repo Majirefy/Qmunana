@@ -1,5 +1,7 @@
 # Privacy
 
+**[English](PRIVACY.md) · [简体中文](PRIVACY.zh-CN.md)**
+
 Qmunana is an unofficial QQ Music client. It is not affiliated with Tencent.
 
 - Login cookies (`data/qq-cookies.txt`), the login response, the resume file and cached

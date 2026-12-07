@@ -1,5 +1,7 @@
 # Changelog
 
+**[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
+
 ## 0.1.0 — 2026-12-07
 
 First public milestone, packaged for BananaOS Store.
