@@ -22,7 +22,8 @@ class BottomScreen {
   bool init(SDL_Renderer* ren, const std::string& fontPath, const std::string& krPath);
   void draw(const Song& song, double pos, bool playing, const std::string& mode, int tab,
             const std::vector<PlaylistView>& playlists, int playlistScroll, int brightness,
-            int volume, int sleepMinutes, bool loadingMore, bool loggedIn,
+            int volume, int sleepMinutes, double lyricOffset, bool loadingMore,
+            int queueMenuRow, int queueDragRow, bool loggedIn,
             const std::string& accountName, bool logoutConfirm,
             const std::vector<Song>& queue, int cur);
   void setAvatar(const std::string& path);

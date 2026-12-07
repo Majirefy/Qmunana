@@ -525,6 +525,7 @@ int main(int argc, char** argv) {
         s.album = t.album;
         s.coverPath = t.coverPath.empty() ? args.assets + "/covers/cover-a.png" : t.coverPath;
         s.lrcPath = t.lyricPath.empty() ? args.assets + "/lyrics/night.lrc" : t.lyricPath;
+      s.transPath = t.transPath;
         s.duration = t.interval > 0 ? (double)t.interval : 240.0;
         s.quality = "VIP 320K";
         songs.push_back(s);
@@ -551,8 +552,8 @@ int main(int argc, char** argv) {
       if (bs.init(br, args.font, args.fontKr)) {
         double d = args.at;
         if (songs[args.song].duration > 0.1) d = std::min(d, songs[args.song].duration);
-        bs.draw(songs[args.song], d, true, "顺序播放", 0, {}, 0, 76, 80, 0, false, false,
-                "未登录", false, songs, args.song);
+        bs.draw(songs[args.song], d, true, "顺序播放", 0, {}, 0, 76, 80, 0, 0.0, false, -1, -1,
+                false, "未登录", false, songs, args.song);
         SDL_RenderPresent(br);
         bool ok = savePng(br, args.bottom_shot);
         SDL_DestroyRenderer(br);
@@ -584,7 +585,7 @@ int main(int argc, char** argv) {
         ampReloaded = true;
       });
       if (ampWatching) std::fprintf(stderr, "[amp] watching aw88166 (kmsg)\n");
-      if (!audioUrl.empty()) player.load(audioUrl);
+      if (!audioUrl.empty()) player.load(audioUrl, true);
       if (!audioUrl.empty() && loadedPos > 0.0) player.seek(loadedPos);
       std::fprintf(stderr, "[mpv] %s mode; audio is live\n",
                    useQq ? "QQ toplist" : "single-URL test");
@@ -678,7 +679,7 @@ int main(int argc, char** argv) {
 
   int cur = args.song;
   std::string key = key0;
-  int tab = loadedKind == 1 ? 2 : loadedKind == 2 ? 1 : loadedKind == 0 ? 5 : 0;
+  int tab = 0;  // startup always opens Now Playing, regardless of the restored source
   std::string sourceName = useQq ? loadedTitle : "本地试听";
   int sourceKind = loadedKind;
   long long sourcePlaylistId = loadedPlaylist;
@@ -706,15 +707,25 @@ int main(int argc, char** argv) {
   int brightnessPct = readBrightnessPct();
   int volumePct = readSystemVolume();
   int sleepMinutes = 0;
+  double lyricOffset = 0.0;
   Uint64 sleepUntil = 0;
   int settingsDrag = 0;  // 1 brightness, 2 volume
+  top.setLyricOffset(0.0);
   top.load(key, songs[cur]);
   double pos = loadedPos;
-  bool playing = true;
+  bool playing = false;  // restore the list/position, but never auto-play on launch
   bool running = true;
   bool audioEnded = false;
   bool queueOpen = false;
   int queueCursor = cur;
+  int queueMenuRow = -1;
+  int queuePressRow = -1;
+  Uint64 queuePressAt = 0;
+  bool queueLongPress = false;
+  bool queueDragMode = false;
+  int queueDragRow = -1;
+  int queueDragLastY = 0;
+  bool queueDragMoved = false;
   Uint64 lastBottomDraw = 0;
   Uint64 lastBottomKeep = 0;
   bool bottomForce = false;
@@ -731,6 +742,7 @@ int main(int argc, char** argv) {
       s.album = t.album;
       s.coverPath = t.coverPath.empty() ? args.assets + "/covers/cover-a.png" : t.coverPath;
       s.lrcPath = t.lyricPath.empty() ? args.assets + "/lyrics/night.lrc" : t.lyricPath;
+      s.transPath = t.transPath;
       s.duration = t.interval > 0 ? (double)t.interval : 240.0;
       s.quality = "VIP 320K";
       songs.push_back(s);
@@ -840,6 +852,7 @@ int main(int argc, char** argv) {
       songs[idx].artist = nt.artist;
       songs[idx].coverPath = nt.coverPath.empty() ? args.assets + "/covers/cover-a.png" : nt.coverPath;
       songs[idx].lrcPath = nt.lyricPath.empty() ? args.assets + "/lyrics/night.lrc" : nt.lyricPath;
+      songs[idx].transPath = nt.transPath;
       songs[idx].duration = nt.interval > 0 ? (double)nt.interval : songs[idx].duration;
       if (player.valid() && !qqAudio[idx].empty()) player.load(qqAudio[idx]);
       top.beginTransition();
@@ -888,6 +901,7 @@ int main(int argc, char** argv) {
       s.album = t.album;
       s.coverPath = t.coverPath.empty() ? args.assets + "/covers/cover-a.png" : t.coverPath;
       s.lrcPath = t.lyricPath.empty() ? args.assets + "/lyrics/night.lrc" : t.lyricPath;
+      s.transPath = t.transPath;
       s.duration = t.interval > 0 ? (double)t.interval : 240.0;
       s.quality = "VIP 320K";
       songs.push_back(s);
@@ -1011,7 +1025,7 @@ int main(int argc, char** argv) {
       }
       useQq = true;
       top.notify("登录成功");
-      if (reloadSource(0)) tab = 5;
+      if (reloadSource(0)) tab = 0;
       std::fprintf(stderr, "[qq] in-app login success\n");
       return true;
     }
@@ -1032,6 +1046,67 @@ int main(int argc, char** argv) {
       playlistViews.push_back({pl.title, "QQ 音乐歌单"});
     playlistScroll = 0;
     return true;
+  };
+
+  auto clampQueueScroll = [&]() {
+    if (!bottom) return;
+    int maxStart = std::max(0, (int)songs.size() - 11);
+    bottom->setQueueScroll(std::max(0, std::min(bottom->queueScroll(), maxStart)));
+  };
+
+  auto moveQueueRow = [&](int from, int to) {
+    if (from < 0 || from >= (int)songs.size() || to < 0 || to >= (int)songs.size() ||
+        from == to)
+      return;
+    qqClient.waitPrefetch();
+    auto moveOne = [&](auto& v) {
+      if (from < (int)v.size() && to < (int)v.size()) {
+        auto item = std::move(v[from]);
+        v.erase(v.begin() + from);
+        v.insert(v.begin() + to, std::move(item));
+      }
+    };
+    int oldCur = cur;
+    moveOne(songs);
+    moveOne(qqTracks);
+    moveOne(qqAudio);
+    if (oldCur == from)
+      cur = to;
+    else if (from < oldCur && to >= oldCur)
+      --cur;
+    else if (from > oldCur && to <= oldCur)
+      ++cur;
+    if (queueCursor == from)
+      queueCursor = to;
+    else if (from < queueCursor && to >= queueCursor)
+      --queueCursor;
+    else if (from > queueCursor && to <= queueCursor)
+      ++queueCursor;
+    clampQueueScroll();
+    if (queueOpen) top.showQueue(songs, cur, queueCursor);
+  };
+
+  auto eraseQueueRow = [&](int idx) {
+    if (idx < 0 || idx >= (int)songs.size()) return;
+    qqClient.waitPrefetch();
+    bool wasCur = idx == cur;
+    songs.erase(songs.begin() + idx);
+    if (idx < (int)qqTracks.size()) qqTracks.erase(qqTracks.begin() + idx);
+    if (idx < (int)qqAudio.size()) qqAudio.erase(qqAudio.begin() + idx);
+    if (idx < cur) --cur;
+    if (idx < queueCursor) --queueCursor;
+    if (queueCursor >= (int)songs.size())
+      queueCursor = std::max(0, (int)songs.size() - 1);
+    if (wasCur) {
+      if (songs.empty()) {
+        running = false;
+        return;
+      }
+      int next = std::min(idx, (int)songs.size() - 1);
+      switchTo(next);
+    }
+    clampQueueScroll();
+    if (queueOpen && !songs.empty()) top.showQueue(songs, cur, queueCursor);
   };
 
   Uint64 demoStart = SDL_GetTicks64();
@@ -1216,7 +1291,11 @@ int main(int argc, char** argv) {
         touchMoved = false;
         listDragging = false;
         playlistDragging = false;
-        if (logoutConfirm) {
+        queuePressRow = -1;
+        queueLongPress = false;
+        if (queueMenuRow >= 0) {
+          // action sheet owns the touch
+        } else if (logoutConfirm) {
           // modal owns the touch
         } else if (tab == 4 && tx >= 200 && tx <= 940 && ty >= 132 && ty <= 168) {
           settingsDrag = 1;
@@ -1238,11 +1317,43 @@ int main(int argc, char** argv) {
           listDragging = true;
           listStartScroll = bottom->queueScroll();
           listStartY = ty;
-        } else if ((tab <= 2 || tab == 5) && ty >= 110 && ty <= 178 && tx >= 68 && tx <= 570) {
+          int row = (ty - 148) / 52;
+          int idx = listStartScroll + row;
+          if (row >= 0 && row < 11 && idx >= 0 && idx < (int)songs.size()) {
+            queuePressRow = idx;
+            queuePressAt = SDL_GetTicks64();
+          }
+        } else if ((tab <= 2 || tab == 5) && ty >= 110 && ty <= 178 && tx >= 76 && tx <= 570) {
           scrubbing = true;
           double frac = std::max(0.0, std::min(1.0, (tx - 76) / 484.0));
           seekTo(frac * curDur());
           std::fprintf(stderr, "[touch] seek %.1f%% (%.0fs)\n", frac * 100, pos);
+        }
+      }
+      if (touch.down() && queueMenuRow < 0 && listDragging && bottom && !touchMoved &&
+          !queueLongPress && queuePressRow >= 0 &&
+          SDL_GetTicks64() - queuePressAt >= 550) {
+        queueDragMode = true;
+        queueDragRow = queuePressRow;
+        queueDragLastY = ty;
+        queueDragMoved = false;
+        queueLongPress = true;
+        listDragging = false;
+        bottomForce = true;
+        lastBottomDraw = 0;
+      }
+      if (touch.down() && queueDragMode && queueDragRow >= 0) {
+        int steps = (ty - queueDragLastY) / 52;
+        if (steps != 0) {
+          int target = std::max(0, std::min((int)songs.size() - 1, queueDragRow + steps));
+          if (target != queueDragRow) {
+            moveQueueRow(queueDragRow, target);
+            queueDragRow = target;
+            queueDragMoved = true;
+            bottomForce = true;
+            lastBottomDraw = 0;
+          }
+          queueDragLastY += steps * 52;
         }
       }
       if (touch.down() && listDragging && bottom) {
@@ -1281,19 +1392,64 @@ int main(int argc, char** argv) {
         seekTo(frac * curDur());
       }
       if (touch.released()) {
+        if (queueDragMode) {
+          queueDragMode = false;
+          if (!queueDragMoved && queueDragRow >= 0) queueMenuRow = queueDragRow;
+          queueDragRow = -1;
+          queueLongPress = false;
+          bottomForce = true;
+          lastBottomDraw = 0;
+          touch.clearEdges();
+          goto touch_done;
+        }
+        if (queueMenuRow >= 0) {
+          int action = -1;
+          int mx = 648, my = 250, mw = 320;
+          if (tx >= mx + 20 && tx <= mx + mw - 20 && ty >= my + 78 && ty <= my + 78 + 5 * 45 - 7) {
+            action = (ty - (my + 78)) / 45;
+            if (action < 0 || action > 4) action = -1;
+          }
+          int row = queueMenuRow;
+          queueMenuRow = -1;
+          queueLongPress = false;
+          if (action == 0) {
+            if (row == cur) {
+              top.notify("当前歌曲正在播放");
+            } else {
+              int to = row < cur ? cur : cur + 1;
+              moveQueueRow(row, to);
+              top.notify("已设为下一首播放");
+            }
+          } else if (action == 1) {
+            moveQueueRow(row, row - 1);
+            top.notify("已上移");
+          } else if (action == 2) {
+            moveQueueRow(row, row + 1);
+            top.notify("已下移");
+          } else if (action == 3) {
+            eraseQueueRow(row);
+            top.notify("已从队列删除");
+          }
+          bottomForce = true;
+          lastBottomDraw = 0;
+          touch.clearEdges();
+          goto touch_done;
+        }
         if (settingsDrag) {
           settingsDrag = 0;
           touch.clearEdges();
           goto touch_done;
         }
         int hitTab = -1;
-        if (tx < 56) {
-          if (ty >= 60 && ty <= 124) hitTab = 0;
-          else if (ty >= 140 && ty <= 204) hitTab = 1;
-          else if (ty >= 220 && ty <= 284) hitTab = 2;
-          else if (ty >= 300 && ty <= 364) hitTab = 3;
-          else if (ty >= 390 && ty <= 446) hitTab = 5;
-          else if (ty >= 674 && ty <= 732) hitTab = 4;
+        // The visual rail is only 56 px wide.  Use a 76 px invisible target and
+        // contiguous 80 px vertical slots so near-misses still register.
+        if (tx < 76) {
+          if (ty >= 56 && ty < 136) hitTab = 0;
+          else if (ty >= 136 && ty < 216) hitTab = 1;
+          else if (ty >= 216 && ty < 296) hitTab = 2;
+          else if (ty >= 296 && ty < 376) hitTab = 3;
+          else if (ty >= 376 && ty < 456) hitTab = 5;
+          else if (ty >= 660 && ty < 744) hitTab = 4;
         }
         if (tab == 4 && logoutConfirm) {
           if (tx >= 348 && tx <= 498 && ty >= 366 && ty <= 410) {
@@ -1371,6 +1527,26 @@ int main(int argc, char** argv) {
             }
           }
           listDragging = false;
+        } else if ((tab <= 2 || tab == 5) && !touchMoved && ty >= 450 && ty <= 486) {
+          bool changed = false;
+          if (tx >= 200 && tx <= 268) {
+            lyricOffset = std::max(-10.0, lyricOffset - 0.5);
+            changed = true;
+          } else if (tx >= 356 && tx <= 424) {
+            lyricOffset = std::min(10.0, lyricOffset + 0.5);
+            changed = true;
+          } else if (tx >= 278 && tx <= 346) {
+            lyricOffset = 0.0;
+            changed = true;
+          }
+          if (changed) {
+            top.setLyricOffset(lyricOffset);
+            char b[32];
+            std::snprintf(b, sizeof b, "歌词偏移 %+.1fs", lyricOffset);
+            top.notify(b);
+            bottomForce = true;
+            lastBottomDraw = 0;
+          }
         } else if (scrubbing) {
           scrubbing = false;
         } else if ((tab <= 2 || tab == 5) && !touchMoved) {
@@ -1635,8 +1811,9 @@ int main(int argc, char** argv) {
       const Uint64 nowBottom = SDL_GetTicks64();
       if (bottomForce || changed || nowBottom - lastBottomDraw >= 250) {
         bottom->draw(shown, pos, playing, bmode, tab, playlistViews, playlistScroll,
-                     brightnessPct, volumePct, sleepMinutes, moreLoading, qqLoggedIn,
-                     accountName, logoutConfirm, songs, cur);
+                     brightnessPct, volumePct, sleepMinutes, lyricOffset, moreLoading,
+                     queueMenuRow, queueDragRow, qqLoggedIn, accountName, logoutConfirm,
+                     songs, cur);
         SDL_RenderPresent(bren);
         bottomForce = false;
         lastBottomDraw = nowBottom;

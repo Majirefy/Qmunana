@@ -595,8 +595,10 @@ bool QqClient::fetchVkey(QqTrack& track) {
 
 bool QqClient::fetchLyric(QqTrack& track) {
   std::string path = dataDir_ + "/lyric-" + track.mid + ".lrc";
+  std::string transPath = dataDir_ + "/lyric-" + track.mid + ".trans.lrc";
   if (fileSize(path) > 8) {
     track.lyricPath = path;
+    if (fileSize(transPath) > 8) track.transPath = transPath;
     return true;
   }
   char url[768];
@@ -619,7 +621,14 @@ bool QqClient::fetchLyric(QqTrack& track) {
     f << lyric;
   }
   track.lyricPath = path;
-  std::fprintf(stderr, "[qq] lyric %s %zu bytes\n", track.title.c_str(), lyric.size());
+  std::string trans = htmlUnescape(sfield(v, "trans"));
+  if (!trans.empty()) {
+    std::ofstream tf(transPath, std::ios::binary);
+    tf << trans;
+    track.transPath = transPath;
+  }
+  std::fprintf(stderr, "[qq] lyric %s %zu bytes, trans %zu bytes\n", track.title.c_str(),
+               lyric.size(), trans.size());
   return true;
 }
 

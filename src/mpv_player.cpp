@@ -62,22 +62,23 @@ bool MpvAudioPlayer::init() {
   return true;
 }
 
-bool MpvAudioPlayer::load(const std::string& url) {
+bool MpvAudioPlayer::load(const std::string& url, bool startPaused) {
   if (!mpv_) return false;
   pos_ = 0.0;
   dur_ = 0.0;
   loaded_ = false;
-  paused_ = false;
+  paused_ = startPaused;
   eof_ = false;
   firstAudio_ = false;
   buffering_ = 0;
   loadAtMs_ = nowMs();
+  mpv_set_property_string(mpv_, "pause", startPaused ? "yes" : "no");
   const char* cmd[] = {"loadfile", url.c_str(), "replace", nullptr};
   if (mpv_command(mpv_, cmd) < 0) {
     std::fprintf(stderr, "[mpv] loadfile failed\n");
     return false;
   }
-  mpv_set_property_string(mpv_, "pause", "no");
+  mpv_set_property_string(mpv_, "pause", startPaused ? "yes" : "no");
   std::fprintf(stderr, "[mpv] load %.80s...\n", url.c_str());
   return true;
 }
@@ -174,7 +175,7 @@ void MpvAudioPlayer::shutdown() {
 
 MpvAudioPlayer::~MpvAudioPlayer() = default;
 bool MpvAudioPlayer::init() { return false; }
-bool MpvAudioPlayer::load(const std::string&) { return false; }
+bool MpvAudioPlayer::load(const std::string&, bool) { return false; }
 void MpvAudioPlayer::poll() {}
 void MpvAudioPlayer::togglePause() {}
 void MpvAudioPlayer::setPaused(bool) {}

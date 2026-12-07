@@ -303,8 +303,9 @@ void BottomScreen::setAvatar(const std::string& path) {
 void BottomScreen::draw(const Song& song, double pos, bool playing, const std::string& mode,
                         int tab, const std::vector<PlaylistView>& playlists,
                         int playlistScroll, int brightness, int volume, int sleepMinutes,
-                        bool loadingMore, bool loggedIn, const std::string& accountName,
-                        bool logoutConfirm, const std::vector<Song>& queue, int cur) {
+                        double lyricOffset, bool loadingMore, int queueMenuRow, int queueDragRow,
+                        bool loggedIn, const std::string& accountName, bool logoutConfirm,
+                        const std::vector<Song>& queue, int cur) {
   fillRect(ren_, SDL_Rect{0, 0, kWidth, kHeight}, kBg);
 
   // Left icon tab bar.  The header strip keeps the normal page background; the bar starts
@@ -521,7 +522,13 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     SDL_RenderCopy(ren_, tex, nullptr, &dst);
     SDL_SetTextureColorMod(tex, 255, 255, 255);
   };
-  label("播放控制", 76, 22, 18, kDim);
+  const char* tabName = tab == 1 ? "每日推荐"
+                        : tab == 2 ? "我的红心"
+                        : tab == 3 ? "收藏歌单"
+                        : tab == 4 ? "设置"
+                        : tab == 5 ? "热歌榜"
+                                   : "正在播放";
+  label(tabName, 76, 22, 18, kDim);
   label("RG DS Plus", kWidth - 48 - textWidth("RG DS Plus", 14), 25, 14, kDim);
 
   // Bitrate / format / online: one capsule per item, above the progress bar.
@@ -583,7 +590,8 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   double dur = song.duration > 0.1 ? song.duration : 1.0;
   int filled = (int)(std::max(0.0, std::min(1.0, pos / dur)) * pw);
   if (filled > 0) roundRect(ren_, SDL_Rect{px, py, filled, ph}, ph / 2, kAccent);
-  circle(ren_, px + filled, py + ph / 2, 10, SDL_Color{235, 245, 238, 255});
+  int knobX = px + std::max(10, std::min(filled, pw - 10));
+  circle(ren_, knobX, py + ph / 2, 10, SDL_Color{235, 245, 238, 255});
   auto fmt = [](double t, char* out, size_t n) {
     int s = (int)t;
     std::snprintf(out, n, "%d:%02d", s / 60, s % 60);
@@ -631,6 +639,22 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   orderButton(76 + bw + 12, bw, mode == "单曲循环", 1);
   orderButton(76 + 2 * (bw + 12), 484 - 2 * (bw + 12), mode == "列表循环", 2);
 
+  // Lyric offset: three pill buttons, same footprint as before.
+  {
+    label("歌词偏移", 76, 458, 15, kDim);
+    auto offsetCapsule = [&](int bx, const std::string& text, bool accent) {
+      roundRect(ren_, SDL_Rect{bx, 450, 68, 34}, 17,
+                accent ? SDL_Color{26, 52, 40, 255} : SDL_Color{27, 30, 38, 255});
+      label(text, bx + (68 - textWidth(text, 14)) / 2, 458, 14,
+            accent ? kAccent : kText);
+    };
+    offsetCapsule(200, "-0.5", false);
+    char sbuf[16];
+    std::snprintf(sbuf, sizeof sbuf, "%+.1fs", lyricOffset);
+    offsetCapsule(278, sbuf, true);
+    offsetCapsule(356, "+0.5", false);
+  }
+
   // Right: queue / playlist, Bilinana-style.
   // Bottom edge matches the key-hint status bar (684 + 52 = 736).
   // Top edge aligns with the quality/format capsules (y=86); bottom stays at 736.
@@ -673,6 +697,32 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     roundRect(ren_, SDL_Rect{ix, iy, iw, ih}, 12, SDL_Color{15, 17, 23, 255});
     std::string lt = "正在加载更多…";
     label(lt, ix + (iw - textWidth(lt, 12)) / 2, iy + 4, 12, kDim);
+  }
+
+  if (queueDragRow >= 0 && queueDragRow < (int)queue.size() && queueDragRow >= start &&
+      queueDragRow < start + rows) {
+    int ry = qy + 62 + (queueDragRow - start) * rowH;
+    SDL_SetRenderDrawColor(ren_, kAccent.r, kAccent.g, kAccent.b, 255);
+    SDL_Rect outline{qx + 4, ry + 2, qw - 8, rowH - 4};
+    SDL_RenderDrawRect(ren_, &outline);
+  }
+  if (queueMenuRow >= 0 && queueMenuRow < (int)queue.size()) {
+    const int mx = 648, my = 250, mw = 320, mh = 316;
+    roundRect(ren_, SDL_Rect{mx, my, mw, mh}, 18, SDL_Color{18, 21, 28, 255});
+    SDL_Rect edge{mx, my, mw, mh};
+    SDL_SetRenderDrawColor(ren_, 70, 76, 90, 255);
+    SDL_RenderDrawRect(ren_, &edge);
+    label("队列操作", mx + 24, my + 16, 20, kText);
+    label(fit(queue[queueMenuRow].title, 13, 250), mx + 24, my + 46, 13, kDim);
+    const char* items[5] = {"下一首播放", "上移", "下移", "删除", "取消"};
+    for (int i = 0; i < 5; ++i) {
+      int bx = mx + 20, by = my + 78 + i * 45, bw = mw - 40, bh = 38;
+      bool danger = i == 3;
+      roundRect(ren_, SDL_Rect{bx, by, bw, bh}, 19,
+                danger ? SDL_Color{72, 38, 42, 255} : SDL_Color{27, 30, 38, 255});
+      label(items[i], bx + bw / 2 - textWidth(items[i], 15) / 2, by + 9, 15,
+            danger ? SDL_Color{240, 140, 140, 255} : kText);
+    }
   }
 
   // Status bar: key caps in rounded rectangles, descriptions outside.  Measure first so the

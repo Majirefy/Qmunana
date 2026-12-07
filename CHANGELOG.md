@@ -2,6 +2,19 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.1.0 — 2026-12-08
+
+### Added/fixed
+
+- Startup restores the last list/song/position but stays paused on the Now Playing tab;
+- Queue long-press drag reorder, plus a release menu for play-next/up/down/delete;
+- Bounded cover/lyric LRU cache; the current track is never evicted;
+- Lyric translation (QQ `trans`) and ±10 s lyric offset via three capsules;
+- Wider TabBar hit areas and page titles that follow the selected tab;
+- Fixed the fifth (hot chart) icon jumping back to Now Playing;
+- Progress knob edges align with the UI at min/max;
+- Lyric offset controls restyled as three same-size capsules.
+
 ## 1.0.0 — 2026-12-08
 
 First stable 1.0 release.

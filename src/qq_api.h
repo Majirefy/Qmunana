@@ -30,6 +30,7 @@ struct QqTrack {
   std::string audioUrl;
   std::string lyricPath;
   std::string coverPath;
+  std::string transPath;  // optional translated LRC
 };
 
 class QqClient {

@@ -10,6 +10,7 @@
 #include <SDL_ttf.h>
 
 #include <cstdint>
+#include <list>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -22,6 +23,7 @@ constexpr int kHeight = 768;
 struct LyricLine {
   double t = 0;  // seconds
   std::string text;
+  std::string trans;
 };
 
 struct Song {
@@ -32,6 +34,7 @@ struct Song {
   std::string lrcPath;    // resolved path, may be empty
   double duration = 0;
   std::string quality = "HQ 320K";
+  std::string transPath;  // optional translated LRC
 };
 
 class TopScreen {
@@ -50,6 +53,7 @@ class TopScreen {
   bool inTransition() const { return transActive_; }
   bool setBrandIcon(const std::string& path);
   void setSource(const std::string& source) { sourceName_ = source; }
+  void setLyricOffset(double seconds) { lyricOffset_ = seconds; }
   bool has(const std::string& key) const { return media_.count(key) != 0; }
 
   void draw(const std::string& key, const Song& song, double pos, bool playing);
@@ -80,6 +84,7 @@ class TopScreen {
     SDL_Texture* border = nullptr;
     SDL_Texture* shadow = nullptr;
     std::vector<LyricLine> lyrics;
+    std::vector<LyricLine> trans;
   };
 
   struct TextTex {
@@ -125,6 +130,9 @@ class TopScreen {
   std::unordered_map<int, TTF_Font*> krFonts_;
   std::unordered_map<std::string, TextTex> texts_;
   std::unordered_map<std::string, Media> media_;
+  std::list<std::string> mediaOrder_;
+  std::string currentKey_;
+  double lyricOffset_ = 0.0;
   std::string sourceName_ = "热歌榜";
   SDL_Texture* trans_ = nullptr;
   SDL_Texture* brand_ = nullptr;

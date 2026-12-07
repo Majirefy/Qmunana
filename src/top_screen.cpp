@@ -426,6 +426,7 @@ void TopScreen::freeMedia(Media& m) {
   if (m.shadow) SDL_DestroyTexture(m.shadow);
   m.cover = m.blur = m.border = m.shadow = nullptr;
   m.lyrics.clear();
+  m.trans.clear();
 }
 
 bool TopScreen::init(SDL_Renderer* ren, const std::string& fontPath,
@@ -662,6 +663,8 @@ bool TopScreen::setBrandIcon(const std::string& path) {
 void TopScreen::clearMedia() {
   for (auto& kv : media_) freeMedia(kv.second);
   media_.clear();
+  mediaOrder_.clear();
+  currentKey_.clear();
 }
 
 void TopScreen::load(const std::string& key, const Song& song, bool force) {
@@ -672,6 +675,7 @@ void TopScreen::load(const std::string& key, const Song& song, bool force) {
       freeMedia(old->second);
       media_.erase(old);
     }
+    mediaOrder_.remove(key);
   }
   Media m;
   SDL_Surface* src = nullptr;
@@ -700,7 +704,24 @@ void TopScreen::load(const std::string& key, const Song& song, bool force) {
     SDL_FreeSurface(src);
   }
   m.lyrics = parseLrc(song.lrcPath);
+  m.trans = parseLrc(song.transPath);
   media_.emplace(key, std::move(m));
+  mediaOrder_.remove(key);
+  mediaOrder_.push_back(key);
+  if (currentKey_.empty()) currentKey_ = key;
+  // Bound the cover/lyric textures.  The current track is never evicted; the rest are LRU.
+  constexpr size_t kMediaCacheLimit = 6;
+  while (media_.size() > kMediaCacheLimit && !mediaOrder_.empty()) {
+    auto victim = mediaOrder_.begin();
+    while (victim != mediaOrder_.end() && *victim == currentKey_) ++victim;
+    if (victim == mediaOrder_.end()) break;
+    auto it = media_.find(*victim);
+    if (it != media_.end()) {
+      freeMedia(it->second);
+      media_.erase(it);
+    }
+    mediaOrder_.erase(victim);
+  }
 }
 
 void TopScreen::drawBackground(const Media* m) {
@@ -797,7 +818,8 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
     return;
   }
   const auto& lines = m->lyrics;
-  int idx = (int)(std::upper_bound(lines.begin(), lines.end(), pos + 0.15,
+  const double lpos = pos + lyricOffset_;
+  int idx = (int)(std::upper_bound(lines.begin(), lines.end(), lpos + 0.15,
                                    [](double v, const LyricLine& l) { return v < l.t; }) -
                   lines.begin()) - 1;
   idx = std::max(0, std::min((int)lines.size() - 1, idx));
@@ -808,12 +830,21 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
   int cs = fitSize(cur, maxW, {34, 30, 27, 24, 21});
   cur = ellipsize(cur, cs, maxW);
   int curH = textHeight(cur, cs);
+  std::string tr;
+  for (const auto& tl : m->trans) {
+    if (std::fabs(tl.t - lines[idx].t) <= 0.35) {
+      tr = tl.text;
+      break;
+    }
+  }
+  tr = ellipsize(tr, 18, maxW);
+  const int trH = tr.empty() ? 0 : textHeight(tr, 18) + 2;
   const int upSize = 22;
   const int gap = 12;
   const int maxUp = progressVisible_ ? 2 : 4;
   int upCount = std::min(maxUp, (int)lines.size() - idx - 1);
   std::vector<int> upH;
-  int total = curH;
+  int total = curH + trH;
   for (int k = 1; k <= upCount; ++k) {
     int h = textHeight(lines[idx + k].text, k == 1 ? 24 : upSize);
     upH.push_back(h);
@@ -830,7 +861,7 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
   drawText(cur, lyricX, y, cs, kText, true, 255);
   double t0 = lines[idx].t;
   double t1 = (idx + 1 < (int)lines.size()) ? lines[idx + 1].t : t0 + 4.0;
-  double prog = (t1 > t0) ? std::max(0.0, std::min(1.0, (pos - t0) / (t1 - t0))) : 0.0;
+  double prog = (t1 > t0) ? std::max(0.0, std::min(1.0, (lpos - t0) / (t1 - t0))) : 0.0;
   if (prog > 0.0) {
     SDL_Texture* tex = text(cur, cs);
     int tw = textWidth(cur, cs);
@@ -845,7 +876,8 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
   }
   fillRound(ren_, SDL_Rect{kRightX, y - 2, 4, (int)(cs * 1.55)}, 2, kAccent, 255);
 
-  int uy = y + curH + gap;
+  if (trH > 0) drawText(tr, lyricX, y + curH + 2, 18, kDim, false, 235);
+  int uy = y + curH + trH + gap;
   for (int k = 1; k <= upCount; ++k) {
     int size = k == 1 ? 24 : upSize;
     std::string next = ellipsize(lines[idx + k].text, size, maxW);
@@ -864,7 +896,7 @@ void TopScreen::drawProgress(const Song& s, double pos, bool playing) {
   if (fillW > 0) fillRound(ren_, SDL_Rect{x, y, fillW, 6}, 3, kAccent, 255);
   if (fillW > 4) {
     setDraw(ren_, SDL_Color{235, 245, 238, 255});
-    fillCircle(ren_, x + fillW, y + 3, 8);
+    fillCircle(ren_, x + std::max(8, std::min(fillW, w - 8)), y + 3, 8);
   }
   drawText(fmtTime(pos), x, y + 22, 22, kDim, false, 230);
   drawTextRight(fmtTime(dur), x + w, y + 22, 22, kDim);
@@ -1115,6 +1147,11 @@ void TopScreen::drawTransition() {
 }
 
 void TopScreen::draw(const std::string& key, const Song& song, double pos, bool playing) {
+  currentKey_ = key;
+  if (!mediaOrder_.empty() && mediaOrder_.back() != key) {
+    auto it = std::find(mediaOrder_.begin(), mediaOrder_.end(), key);
+    if (it != mediaOrder_.end()) mediaOrder_.splice(mediaOrder_.end(), mediaOrder_, it);
+  }
   lastKey_ = key;
   lastSong_ = song;
   lastPos_ = pos;

@@ -12,7 +12,7 @@ class MpvAudioPlayer {
   ~MpvAudioPlayer();
 
   bool init();
-  bool load(const std::string& url);
+  bool load(const std::string& url, bool startPaused = false);
   void poll();
   void togglePause();
   void setPaused(bool paused);
