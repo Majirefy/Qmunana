@@ -413,8 +413,8 @@ TopScreen::~TopScreen() {
   if (scrim_) SDL_DestroyTexture(scrim_);
   if (fallback_) SDL_DestroyTexture(fallback_);
   if (trans_) SDL_DestroyTexture(trans_);
+  if (brand_) SDL_DestroyTexture(brand_);
   if (toastBg_) SDL_DestroyTexture(toastBg_);
-  if (loginQr_) SDL_DestroyTexture(loginQr_);
   clearRoundCache();
   if (TTF_WasInit()) TTF_Quit();
 }
@@ -637,6 +637,28 @@ std::string TopScreen::ellipsize(const std::string& s, int size, int maxW) {
   return out.empty() ? std::string("…") : out + "…";
 }
 
+bool TopScreen::setBrandIcon(const std::string& path) {
+  if (brand_) {
+    SDL_DestroyTexture(brand_);
+    brand_ = nullptr;
+  }
+  int w = 0, h = 0, n = 0;
+  unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
+  if (!data) {
+    std::fprintf(stderr, "[top] brand icon failed: %s\n", path.c_str());
+    return false;
+  }
+  SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+  if (s) {
+    std::memcpy(s->pixels, data, (size_t)w * h * 4);
+    brand_ = SDL_CreateTextureFromSurface(ren_, s);
+    SDL_FreeSurface(s);
+  }
+  stbi_image_free(data);
+  if (brand_) SDL_SetTextureBlendMode(brand_, SDL_BLENDMODE_BLEND);
+  return brand_ != nullptr;
+}
+
 void TopScreen::clearMedia() {
   for (auto& kv : media_) freeMedia(kv.second);
   media_.clear();
@@ -724,9 +746,16 @@ void TopScreen::drawCover(const Media* m) {
 }
 
 void TopScreen::drawHeader(double /*pos*/, bool playing) {
-  drawText("Qmunana", 64, 42, 26, SDL_Color{0xD8, 0xDC, 0xE4, 255}, false, 255);
+  int textX = 64;
+  if (brand_) {
+    const int iconSize = 34;
+    SDL_Rect dst{64, 41, iconSize, iconSize};
+    SDL_RenderCopy(ren_, brand_, nullptr, &dst);
+    textX = 64 + iconSize + 10;
+  }
+  drawText("Qmunana", textX, 42, 26, SDL_Color{0xD8, 0xDC, 0xE4, 255}, false, 255);
   int w = textWidth("Qmunana", 26);
-  drawText("·  RG DS Plus", 64 + w + 16, 48, 20, kFaint, false, 200);
+  drawText("·  RG DS Plus", textX + w + 16, 48, 20, kFaint, false, 200);
   if (!playing) {
     drawText("已暂停", kWidth - 200, 48, 20, kDim, false, 220);
   }
@@ -791,7 +820,11 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
     total += gap + h;
   }
   const int blockBottom = progressVisible_ ? 540 : (kCoverY + kCover);
-  int y = blockBottom - total;
+  // Keep the current line at a stable vertical position as the song ends.  The old
+  // bottom-aligned block slid the last few lines down once fewer upcoming lines existed.
+  const int lyricTop = 360;
+  int y = lyricTop;
+  if (y + total > blockBottom) y = blockBottom - total;
   if (y < 340) y = 340;
 
   drawText(cur, lyricX, y, cs, kText, true, 255);
@@ -857,9 +890,7 @@ void TopScreen::notify(const std::string& text, int percent) {
   // looks like a blink; only extend the lifetime.
   const Uint64 now = SDL_GetTicks64();
   const bool already = !toastText_.empty() && now < notifyUntil_;
-  if (trans_) SDL_DestroyTexture(trans_);
   if (toastBg_) SDL_DestroyTexture(toastBg_);
-  if (loginQr_) SDL_DestroyTexture(loginQr_);
   clearRoundCache();
   toastBg_ = makeCapsule(ren_, toastW_, toastH_);
   if (!already) notifyStart_ = now;

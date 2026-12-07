@@ -481,12 +481,12 @@ bool QqClient::playlists(std::vector<QqPlaylist>& out) {
   return !out.empty();
 }
 
-bool QqClient::playlistTracks(long long id, int limit, std::vector<QqTrack>& out) {
+bool QqClient::playlistTracks(long long id, int offset, int limit, std::vector<QqTrack>& out) {
   picojson::object param;
   param["disstid"] = picojson::value((double)id);
   param["dirid"] = picojson::value(0.0);
   param["tag"] = picojson::value(true);
-  param["song_begin"] = picojson::value(0.0);
+  param["song_begin"] = picojson::value((double)offset);
   param["song_num"] = picojson::value((double)limit);
   param["userinfo"] = picojson::value(true);
   param["orderlist"] = picojson::value(true);
@@ -533,7 +533,8 @@ bool QqClient::playlistTracks(long long id, int limit, std::vector<QqTrack>& out
     out.push_back(t);
     if ((int)out.size() >= limit) break;
   }
-  std::fprintf(stderr, "[qq] playlist %lld: %zu tracks\n", id, out.size());
+  std::fprintf(stderr, "[qq] playlist %lld [%d..%d]: %zu tracks\n", id, offset, offset + limit,
+               out.size());
   return !out.empty();
 }
 

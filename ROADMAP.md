@@ -2,7 +2,7 @@
 
 **[English](ROADMAP.md) · [简体中文](ROADMAP.zh-CN.md)**
 
-## v0.1.0 / v0.1.1 — Milestone 1 (done)
+## v1.0.0 (done)
 
 - [x] Dual-screen KMSDRM/GLES player, top cover + KTV lyrics
 - [x] Bottom touch tab bar (Now Playing / Daily / Liked / Playlists / Settings)

@@ -2,6 +2,21 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.0.0 — 2026-12-08
+
+First stable 1.0 release.
+
+### Added/fixed
+
+- Hot chart TabBar entry (bar-chart icon);
+- Paging for liked songs and playlists (30/page, bottom loading hint);
+- Queue list increased from 10 to 11 rows;
+- End-of-song lyrics stay at a stable vertical position;
+- Fixed prefetch dangling reference crash when switching tabs/playlists;
+- Fixed logo texture destroyed by pause toast;
+- New icon, top-screen logo and bilingual docs;
+- Sleep timer, brightness/volume, account switch and logout confirmation.
+
 ## 0.1.1 — 2026-12-07
 
 ### Changed
@@ -11,7 +26,7 @@
 
 ## 0.1.0 — 2026-12-07
 
-First public milestone, packaged for BananaOS Store.
+First public release, packaged for BananaOS Store.
 
 ### Added
 

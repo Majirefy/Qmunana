@@ -2,7 +2,7 @@
 
 **[English](ROADMAP.md) · [简体中文](ROADMAP.zh-CN.md)**
 
-## v0.1.0 / v0.1.1 — Milestone 1（已完成）
+## v1.0.0（已完成）
 
 - [x] 双屏 KMSDRM/GLES 播放器，上屏封面 + KTV 歌词
 - [x] 下屏触摸 TabBar（正在播放 / 每日推荐 / 我的红心 / 收藏歌单 / 设置）

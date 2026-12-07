@@ -12,17 +12,17 @@ Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **Banan
 
 ## 发布
 
-当前里程碑：[Qmunana 0.1.1 — Milestone 1](https://github.com/Majirefy/Qmunana/releases/tag/v0.1.1)  
-发布资产：[Qmunana-0.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v0.1.1/Qmunana-0.1.1-aarch64.zip)
+当前版本：[Qmunana 1.0.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.0.0)  
+发布资产：[Qmunana-1.0.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.0.0/Qmunana-1.0.0-aarch64.zip)
 
-## 状态 — Milestone 1（`v0.1.1`）
+## 状态 — 1.0.0
 
 - QQ 音乐扫码登录（ptlogin QR → QQConnect → music key）与会话刷新
 - 热歌榜、每日推荐、我喜欢的音乐、用户歌单
-- 我喜欢分页加载
-- 专辑封面、歌词、KTV 高亮，切歌/切来源 360ms 溶解交叉
-- 下屏左侧图标 TabBar：正在播放 / 每日推荐 / 我的红心 / 收藏歌单 / 设置
-- 触摸：进度条拖动、播放控制、播放模式、队列滑动、歌单选择
+- 我喜欢与收藏歌单分页加载（30 首/页）
+- 专辑封面、歌词、KTV 高亮、结尾歌词固定位置，切歌/切来源 360ms 溶解交叉
+- 下屏左侧图标 TabBar：正在播放 / 每日推荐 / 我的红心 / 收藏歌单 / 热歌榜 / 设置
+- 触摸：进度条拖动、播放控制、播放模式、11 行队列滑动、歌单选择
 - 断点续播：记住上次来源、歌曲、播放位置
 - 睡眠定时（关闭 / 15 / 30 / 60 / 90 / 120 分钟，单选）
 - 亮度、系统音量滑条
@@ -71,7 +71,7 @@ Cookie 保存在 `data/qq-cookies.txt`，启动时自动刷新；上次来源与
 make                         # 主机构建
 make store-bin               # aarch64 Store 二进制
 ./store/package.sh           # 生成发布 zip
-./store/validate.sh dist/Qmunana-0.1.1-aarch64.zip
+./store/validate.sh dist/Qmunana-1.0.0-aarch64.zip
 ```
 
 Store 二进制通过 `$ORIGIN/../lib/...` 相对路径加载 libmpv、libass 和 stubs；

@@ -43,7 +43,7 @@ class QqClient {
   bool daily(int limit, std::vector<QqTrack>& out);
   bool profile(QqProfile& out);
   bool playlists(std::vector<QqPlaylist>& out);
-  bool playlistTracks(long long id, int limit, std::vector<QqTrack>& out);
+  bool playlistTracks(long long id, int offset, int limit, std::vector<QqTrack>& out);
   void invalidatePlaylists() { playlistsLoaded_ = false; }
   bool prepare(QqTrack& track);  // vkey (M800->M500->C400) + lyric + cover
   bool refreshSession();         // music.login.LoginServer/Login (refresh_token)

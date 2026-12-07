@@ -303,8 +303,8 @@ void BottomScreen::setAvatar(const std::string& path) {
 void BottomScreen::draw(const Song& song, double pos, bool playing, const std::string& mode,
                         int tab, const std::vector<PlaylistView>& playlists,
                         int playlistScroll, int brightness, int volume, int sleepMinutes,
-                        bool loggedIn, const std::string& accountName, bool logoutConfirm,
-                        const std::vector<Song>& queue, int cur) {
+                        bool loadingMore, bool loggedIn, const std::string& accountName,
+                        bool logoutConfirm, const std::vector<Song>& queue, int cur) {
   fillRect(ren_, SDL_Rect{0, 0, kWidth, kHeight}, kBg);
 
   // Left icon tab bar.  The header strip keeps the normal page background; the bar starts
@@ -359,6 +359,15 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
         fillRect(ren_, SDL_Rect{36, cy - 2, 4, 2}, c);
       }
     }
+    // 热歌榜 tab: bar-chart icon, above the bottom settings gear.
+    {
+      const int cy = 418;
+      SDL_Color hc = tab == 5 ? kAccent : kDim;
+      const int h[3] = {10, 20, 14};
+      for (int i = 0; i < 3; ++i)
+        fillRect(ren_, SDL_Rect{17 + i * 8, cy + 10 - h[i], 5, h[i]}, hc);
+    }
+
     // Proper toothed gear, bottom exactly at 736 (same as playlist/status bar).
     // The reference gear, rendered from a 48x48 alpha mask into the same 24x24 box.
     const bool gearActive = tab == 4;
@@ -376,7 +385,7 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   }
 
   // Full-page tabs: playlists / settings (the tab bar stays visible).
-  if (tab >= 3) {
+  if (tab == 3 || tab == 4) {
     auto labelPage = [&](const std::string& t, int x, int y, int size, SDL_Color c) {
       auto* tex = text(t, size);
       if (!tex) return;
@@ -633,7 +642,7 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   int cw = textWidth(cnt, 14);
   label(cnt, qx + qw - 22 - cw, qy + 27, 14, kDim);
 
-  const int rows = 10, rowH = 52;
+  const int rows = 11, rowH = 52;
   int maxStart = std::max(0, (int)queue.size() - rows);
   int start = std::max(0, std::min(queueScroll_, maxStart));
   int y = qy + 62;
@@ -657,6 +666,13 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     // Centre on the whole title+artist block, not just the title line.
     int blockCenter = y + (38 + dh) / 2;
     label(db, right - textWidth(db, 12), blockCenter - dh / 2, 12, kDim);
+  }
+  if (loadingMore) {
+    const int iw = 168, ih = 24;
+    int ix = qx + (qw - iw) / 2, iy = qy + qh - 32;
+    roundRect(ren_, SDL_Rect{ix, iy, iw, ih}, 12, SDL_Color{15, 17, 23, 255});
+    std::string lt = "正在加载更多…";
+    label(lt, ix + (iw - textWidth(lt, 12)) / 2, iy + 4, 12, kDim);
   }
 
   // Status bar: key caps in rounded rectangles, descriptions outside.  Measure first so the

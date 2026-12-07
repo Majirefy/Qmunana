@@ -48,6 +48,7 @@ class TopScreen {
   void clearMedia();
   void beginTransition();
   bool inTransition() const { return transActive_; }
+  bool setBrandIcon(const std::string& path);
   void setSource(const std::string& source) { sourceName_ = source; }
   bool has(const std::string& key) const { return media_.count(key) != 0; }
 
@@ -126,6 +127,7 @@ class TopScreen {
   std::unordered_map<std::string, Media> media_;
   std::string sourceName_ = "热歌榜";
   SDL_Texture* trans_ = nullptr;
+  SDL_Texture* brand_ = nullptr;
   Uint64 transStart_ = 0;
   bool transActive_ = false;
   std::string lastKey_;

@@ -13,17 +13,17 @@ source; the bottom panel is a touch-first player with a left icon tab bar.
 
 ## Release
 
-Current milestone: [Qmunana 0.1.1 — Milestone 1](https://github.com/Majirefy/Qmunana/releases/tag/v0.1.1)  
-Release asset: [Qmunana-0.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v0.1.1/Qmunana-0.1.1-aarch64.zip)
+Current release: [Qmunana 1.0.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.0.0)  
+Release asset: [Qmunana-1.0.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.0.0/Qmunana-1.0.0-aarch64.zip)
 
-## Status — Milestone 1 (`v0.1.1`)
+## Status — 1.0.0
 
 - QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh
 - Hot chart, daily recommendations, liked songs and user playlists
-- Lazy pagination for liked songs
-- Album cover, lyrics, KTV highlight, 360 ms dissolve transition on the top screen
-- Left icon tab bar on the bottom: Now Playing / Daily / Liked / Playlists / Settings
-- Touch: progress drag, transport, order mode, queue scroll, playlist selection
+- Lazy pagination for liked songs and user playlists (30/page)
+- Album cover, lyrics, KTV highlight, stable end-of-song lyrics, 360 ms dissolve transition
+- Left icon tab bar: Now Playing / Daily / Liked / Playlists / Hot Chart / Settings
+- Touch: progress drag, transport, order mode, 11-row queue scroll, playlist selection
 - Resume: last source, song and playback position across restarts
 - Sleep timer (off / 15 / 30 / 60 / 90 / 120 min), single-select
 - Brightness and system volume sliders
@@ -74,7 +74,7 @@ device once).
 make                         # host build
 make store-bin               # aarch64 Store binary
 ./store/package.sh           # reproduce the release zip
-./store/validate.sh dist/Qmunana-0.1.1-aarch64.zip
+./store/validate.sh dist/Qmunana-1.0.0-aarch64.zip
 ```
 
 The Store binary links `libmpv`, `libass` and the stubs relative to its own directory
