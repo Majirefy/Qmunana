@@ -12,10 +12,10 @@ Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **Banan
 
 ## 发布
 
-当前版本：[Qmunana 1.1.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.0)  
-发布资产：[Qmunana-1.1.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.0/Qmunana-1.1.0-aarch64.zip)
+当前版本：[Qmunana 1.1.1](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.1)  
+发布资产：[Qmunana-1.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.1/Qmunana-1.1.1-aarch64.zip)
 
-## 状态 — 1.1.0
+## 状态 — 1.1.1
 
 - 启动恢复上次列表/歌曲/位置但保持暂停，并停在“正在播放”Tab
 - QQ 音乐扫码登录（ptlogin QR → QQConnect → music key）与会话刷新
@@ -74,7 +74,7 @@ Cookie 保存在 `data/qq-cookies.txt`，启动时自动刷新；上次来源与
 make                         # 主机构建
 make store-bin               # aarch64 Store 二进制
 ./store/package.sh           # 生成发布 zip
-./store/validate.sh dist/Qmunana-1.1.0-aarch64.zip
+./store/validate.sh dist/Qmunana-1.1.1-aarch64.zip
 ```
 
 Store 二进制通过 `$ORIGIN/../lib/...` 相对路径加载 libmpv、libass 和 stubs；

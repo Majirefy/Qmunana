@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <map>
+#include <tuple>
 
 
 namespace qq {
@@ -24,23 +26,63 @@ void fillRect(SDL_Renderer* r, SDL_Rect b, SDL_Color c) {
   SDL_RenderFillRect(r, &b);
 }
 
-// Opaque rounded rectangle drawn once per row: no overlapping alpha seams.
-void roundRect(SDL_Renderer* r, SDL_Rect b, int rad, SDL_Color c) {
-  if (b.w <= 0 || b.h <= 0) return;
-  rad = std::min(rad, std::min(b.w, b.h) / 2);
-  SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
-  for (int y = 0; y < b.h; ++y) {
-    int inset = 0;
-    if (y < rad) {
-      int dy = rad - y - 1;
-      inset = rad - (int)std::lround(std::sqrt((double)(rad * rad - dy * dy)));
-    } else if (y >= b.h - rad) {
-      int dy = y - (b.h - rad);
-      inset = rad - (int)std::lround(std::sqrt((double)(rad * rad - dy * dy)));
+// Anti-aliased rounded shapes.  The mask is supersampled 4x4 once per shape and
+// cached; the white RGBA texture is tinted per draw.
+SDL_Texture* roundedMask(SDL_Renderer* r, int w, int h, int rad, int thickness) {
+  static std::map<std::tuple<int, int, int, int>, SDL_Texture*> cache;
+  if (w <= 0 || h <= 0) return nullptr;
+  rad = std::max(0, std::min(rad, std::min(w, h) / 2));
+  auto key = std::make_tuple(w, h, rad, thickness);
+  auto it = cache.find(key);
+  if (it != cache.end()) return it->second;
+  SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+  if (!s) return nullptr;
+  SDL_LockSurface(s);
+  const float hw = w * 0.5f, hh = h * 0.5f, rr = (float)rad;
+  for (int y = 0; y < h; ++y) {
+    Uint32* row = (Uint32*)((Uint8*)s->pixels + (size_t)y * s->pitch);
+    for (int x = 0; x < w; ++x) {
+      int hit = 0;
+      for (int sy = 0; sy < 4; ++sy) {
+        for (int sx = 0; sx < 4; ++sx) {
+          float px = x + (sx + 0.5f) * 0.25f;
+          float py = y + (sy + 0.5f) * 0.25f;
+          float qx = std::fabs(px - hw) - (hw - rr);
+          float qy = std::fabs(py - hh) - (hh - rr);
+          float ax = std::max(qx, 0.0f), ay = std::max(qy, 0.0f);
+          float d = std::sqrt(ax * ax + ay * ay) + std::min(std::max(qx, qy), 0.0f) - rr;
+          bool in = thickness <= 0 ? (d <= 0.35f)
+                                   : (d <= 0.35f && d >= -(float)thickness - 0.35f);
+          if (in) ++hit;
+        }
+      }
+      int a = (hit * 255 + 8) / 16;
+      row[x] = SDL_MapRGBA(s->format, 255, 255, 255, (Uint8)a);
     }
-    SDL_Rect row{b.x + inset, b.y + y, b.w - inset * 2, 1};
-    SDL_RenderFillRect(r, &row);
   }
+  SDL_UnlockSurface(s);
+  SDL_Texture* tex = SDL_CreateTextureFromSurface(r, s);
+  SDL_FreeSurface(s);
+  if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  cache[key] = tex;
+  return tex;
+}
+
+void roundRect(SDL_Renderer* r, SDL_Rect b, int rad, SDL_Color c) {
+  SDL_Texture* tex = roundedMask(r, b.w, b.h, rad, 0);
+  if (!tex) return;
+  SDL_SetTextureColorMod(tex, c.r, c.g, c.b);
+  SDL_SetTextureAlphaMod(tex, c.a);
+  SDL_RenderCopy(r, tex, nullptr, &b);
+}
+
+void roundOutline(SDL_Renderer* r, SDL_Rect b, int rad, SDL_Color c, int alpha = 255,
+                  int thickness = 2) {
+  SDL_Texture* tex = roundedMask(r, b.w, b.h, rad, thickness);
+  if (!tex) return;
+  SDL_SetTextureColorMod(tex, c.r, c.g, c.b);
+  SDL_SetTextureAlphaMod(tex, (Uint8)std::max(0, std::min(255, alpha)));
+  SDL_RenderCopy(r, tex, nullptr, &b);
 }
 
 uint32_t nextCp(const std::string& s, size_t& i) {
@@ -51,6 +93,7 @@ uint32_t nextCp(const std::string& s, size_t& i) {
   for (int k = 0; k < extra && i < s.size(); ++k) cp = (cp << 6) | (s[i++] & 0x3F);
   return cp;
 }
+
 bool needKr(uint32_t cp) {
   return (cp >= 0x1100 && cp <= 0x11FF) || (cp >= 0x3130 && cp <= 0x318F) ||
          (cp >= 0xA960 && cp <= 0xA97F) || (cp >= 0xAC00 && cp <= 0xD7A3) ||
@@ -497,9 +540,7 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
 
       if (logoutConfirm) {
         roundRect(ren_, SDL_Rect{292, 234, 440, 220}, 18, SDL_Color{20, 23, 31, 255});
-        SDL_Rect edge{292, 234, 440, 220};
-        SDL_SetRenderDrawColor(ren_, 70, 76, 90, 255);
-        SDL_RenderDrawRect(ren_, &edge);
+        roundOutline(ren_, SDL_Rect{292, 234, 440, 220}, 18, SDL_Color{70, 76, 90, 255}, 255);
         labelPage("退出登录？", 348, 268, 24, kText);
         labelPage("退出后需要重新扫码登录", 348, 312, 15, kDim);
         roundRect(ren_, SDL_Rect{348, 366, 150, 44}, 22, SDL_Color{33, 37, 47, 255});
@@ -673,23 +714,27 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   for (int i = start; i < (int)queue.size() && i < start + rows; ++i, y += rowH) {
     const Song& s = queue[i];
     SDL_Rect row{qx + 10, y + 3, qw - 20, rowH - 6};
-    if (i == cur) roundRect(ren_, row, 10, SDL_Color{26, 30, 38, 255});
+    // Same selected-row treatment as the top Select queue overlay: a full capsule.
+    if (i == cur) roundRect(ren_, row, row.h / 2, SDL_Color{255, 255, 255, 18});
     char idx[8];
     std::snprintf(idx, sizeof idx, "%02d", i + 1);
-    label(idx, qx + 22, y + 16, 13, kDim);
+    int idxH = TTF_FontHeight(font(13));
+    label(idx, qx + 22, y + (rowH - idxH) / 2, 13, kDim);
     int textX = qx + 52;
     int right = qx + qw - 18;
     int titleMax = std::max(60, right - textX - 44);
     std::string title = fit(s.title, 17, titleMax);
-    label(title, textX, y + 9, 17, i == cur ? kAccent : kText);
     std::string artist = fit(s.artist, 12, titleMax);
-    label(artist, textX, y + 29, 12, kDim);
+    int th = TTF_FontHeight(font(17));
+    int ah = TTF_FontHeight(font(12));
+    int blockH = th + 2 + ah;
+    int ty = y + (rowH - blockH) / 2;
+    label(title, textX, ty, 17, i == cur ? kAccent : kText);
+    label(artist, textX, ty + th + 2, 12, kDim);
     char db[16];
     fmt(s.duration, db, sizeof db);
     int dh = TTF_FontHeight(font(12));
-    // Centre on the whole title+artist block, not just the title line.
-    int blockCenter = y + (38 + dh) / 2;
-    label(db, right - textWidth(db, 12), blockCenter - dh / 2, 12, kDim);
+    label(db, right - textWidth(db, 12), y + (rowH - dh) / 2, 12, kDim);
   }
   if (loadingMore) {
     const int iw = 168, ih = 24;
@@ -702,16 +747,13 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   if (queueDragRow >= 0 && queueDragRow < (int)queue.size() && queueDragRow >= start &&
       queueDragRow < start + rows) {
     int ry = qy + 62 + (queueDragRow - start) * rowH;
-    SDL_SetRenderDrawColor(ren_, kAccent.r, kAccent.g, kAccent.b, 255);
-    SDL_Rect outline{qx + 4, ry + 2, qw - 8, rowH - 4};
-    SDL_RenderDrawRect(ren_, &outline);
+    roundOutline(ren_, SDL_Rect{qx + 4, ry + 2, qw - 8, rowH - 4}, (rowH - 4) / 2,
+                 kAccent, 255);
   }
   if (queueMenuRow >= 0 && queueMenuRow < (int)queue.size()) {
     const int mx = 648, my = 250, mw = 320, mh = 316;
     roundRect(ren_, SDL_Rect{mx, my, mw, mh}, 18, SDL_Color{18, 21, 28, 255});
-    SDL_Rect edge{mx, my, mw, mh};
-    SDL_SetRenderDrawColor(ren_, 70, 76, 90, 255);
-    SDL_RenderDrawRect(ren_, &edge);
+    roundOutline(ren_, SDL_Rect{mx, my, mw, mh}, 18, SDL_Color{70, 76, 90, 255}, 255);
     label("队列操作", mx + 24, my + 16, 20, kText);
     label(fit(queue[queueMenuRow].title, 13, 250), mx + 24, my + 46, 13, kDim);
     const char* items[5] = {"下一首播放", "上移", "下移", "删除", "取消"};

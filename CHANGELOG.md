@@ -2,6 +2,14 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.1.1 — 2026-12-08
+
+### UI
+
+- Playlist current row now uses the same capsule highlight as the Select queue; index/title/duration are vertically centered;
+- Long-press drag outline, queue action popup and logout confirmation use anti-aliased rounded corners;
+- Rounded masks use 4×4 supersampled SDF and are cached, removing corner jaggies.
+
 ## 1.1.0 — 2026-12-08
 
 ### Added/fixed

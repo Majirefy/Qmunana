@@ -13,10 +13,10 @@ source; the bottom panel is a touch-first player with a left icon tab bar.
 
 ## Release
 
-Current release: [Qmunana 1.1.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.0)  
-Release asset: [Qmunana-1.1.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.0/Qmunana-1.1.0-aarch64.zip)
+Current release: [Qmunana 1.1.1](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.1)  
+Release asset: [Qmunana-1.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.1/Qmunana-1.1.1-aarch64.zip)
 
-## Status — 1.1.0
+## Status — 1.1.1
 
 - Startup restores the last list/song/position but stays paused on the Now Playing tab
 - QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh
@@ -77,7 +77,7 @@ device once).
 make                         # host build
 make store-bin               # aarch64 Store binary
 ./store/package.sh           # reproduce the release zip
-./store/validate.sh dist/Qmunana-1.1.0-aarch64.zip
+./store/validate.sh dist/Qmunana-1.1.1-aarch64.zip
 ```
 
 The Store binary links `libmpv`, `libass` and the stubs relative to its own directory
