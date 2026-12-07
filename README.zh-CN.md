@@ -12,15 +12,15 @@ Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **Banan
 
 ## 发布
 
-当前版本：[Qmunana 1.1.1](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.1)  
-发布资产：[Qmunana-1.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.1/Qmunana-1.1.1-aarch64.zip)
+当前版本：[Qmunana 1.1.2](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.2)  
+发布资产：[Qmunana-1.1.2-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.2/Qmunana-1.1.2-aarch64.zip)
 
-## 状态 — 1.1.1
+## 状态 — 1.1.2
 
 - 启动恢复上次列表/歌曲/位置但保持暂停，并停在“正在播放”Tab
 - QQ 音乐扫码登录（ptlogin QR → QQConnect → music key）与会话刷新
 - 热歌榜、每日推荐、我喜欢的音乐、用户歌单
-- 我喜欢与收藏歌单分页加载（30 首/页）
+- 我喜欢/收藏歌单后台加载完整歌库（30 首/页），无 600 首上限
 - 队列拖动排序、下一首播放、删除；封面/歌词 LRU 缓存
 - 歌词翻译与 ±10 秒歌词偏移
 - 专辑封面、歌词、KTV 高亮、结尾歌词固定位置，切歌/切来源 360ms 溶解交叉
@@ -75,7 +75,7 @@ Cookie 保存在 `data/qq-cookies.txt`，启动时自动刷新；上次来源与
 make                         # 主机构建
 make store-bin               # aarch64 Store 二进制
 ./store/package.sh           # 生成发布 zip
-./store/validate.sh dist/Qmunana-1.1.1-aarch64.zip
+./store/validate.sh dist/Qmunana-1.1.2-aarch64.zip
 ```
 
 Store 二进制通过 `$ORIGIN/../lib/...` 相对路径加载 libmpv、libass 和 stubs；
@@ -116,8 +116,9 @@ Qmunana 是非官方客户端，与腾讯/QQ 音乐无隶属关系。不内置�
 ## 已知限制
 
 - QQ 音乐接口非官方，可能变更或限流；
-- 我喜欢和歌单都按 30 首/页加载。我喜欢续播最多扫描 600 首；歌单续播只能在前 30 首
-  已加载项中定位上次歌曲。
+- 我喜欢和歌单按 30 首/页在后台加载完整歌库。第一页立即可用，但 3000 首以上的大库
+  可能需要几十秒才能全部追加完。
+- 续播定位在后台翻页搜索，找到前保持暂停。
 - 热歌榜只加载前 12 首，暂未接榜单分页。
 - 封面/模糊背景/歌词纹理 LRU 上限为 6 首；尚未提供 App 总缓存上限和清理入口。
 - 队列顺序和编辑只在本次运行中有效；重启只恢复来源、当前歌曲和位置，不恢复完整队列。

@@ -94,9 +94,9 @@ std::string htmlUnescape(std::string s) {
 
 QqClient::~QqClient() { waitPrefetch(); }
 
-void QqClient::prefetch(QqTrack& track) {
+void QqClient::prefetch(QqTrack track) {
   waitPrefetch();
-  prefetchThread_ = std::thread([this, &track] { prepare(track); });
+  prefetchThread_ = std::thread([this, track = std::move(track)]() mutable { prepare(track); });
 }
 
 void QqClient::waitPrefetch() {

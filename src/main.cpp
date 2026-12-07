@@ -14,8 +14,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <chrono>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <sys/stat.h>
 #include <vector>
 
@@ -31,6 +35,18 @@
 #include "pad_watch.h"
 #include "stb_image_write.h"
 #include "top_screen.h"
+
+struct SourcePager {
+  std::thread th;
+  std::mutex mu;
+  std::vector<qq::QqTrack> page;
+  std::atomic<bool> stop{false};
+  std::atomic<bool> done{false};
+  std::atomic<bool> exhausted{false};
+  std::atomic<bool> error{false};
+  int kind = 0;
+  long long playlist = 0;
+};
 
 namespace {
 
@@ -451,6 +467,9 @@ int main(int argc, char** argv) {
   int loadedIndex = 0;
   int loadedLikedOffset = 0;
   bool loadedLikedPartial = false;
+  bool resumeDeepPending = false;
+  std::string resumeDeepMid;
+  double resumeDeepPos = 0.0;
 
   if (args.qq) {
     qqClient.init(dataDir);
@@ -476,7 +495,7 @@ int main(int argc, char** argv) {
     if (fetched) {
       if (loadedKind == 1) {
         loadedLikedOffset = (int)qqTracks.size();
-        loadedLikedPartial = qqTracks.size() < 30;
+        loadedLikedPartial = qqTracks.empty();
       }
       if (!args.test_song.empty()) {
         qq::QqTrack test;
@@ -484,20 +503,6 @@ int main(int argc, char** argv) {
           qqClient.prepare(test);
           qqTracks.insert(qqTracks.begin(), test);
           std::fprintf(stderr, "[qq] test song at front: %s\n", test.title.c_str());
-        }
-      }
-      if (useResume && loadedKind == 1 && !resume.mid.empty()) {
-        bool found = false;
-        for (const auto& t : qqTracks)
-          if (t.mid == resume.mid) found = true;
-        while (!found && loadedLikedOffset < 600) {
-          std::vector<qq::QqTrack> more;
-          if (!qqClient.liked(loadedLikedOffset, 30, more) || more.empty()) break;
-          for (auto& t : more) qqTracks.push_back(t);
-          loadedLikedOffset += (int)more.size();
-          if (more.size() < 30) loadedLikedPartial = true;
-          for (const auto& t : qqTracks)
-            if (t.mid == resume.mid) found = true;
         }
       }
       int chosen = (args.song >= 0 && args.song < (int)qqTracks.size()) ? args.song : 0;
@@ -511,7 +516,14 @@ int main(int argc, char** argv) {
           }
         }
       }
-      if (useResume && !resumeFound) loadedPos = 0.0;
+      if (useResume && !resumeFound) {
+        loadedPos = 0.0;
+        if (!resume.mid.empty() && (loadedKind == 1 || loadedKind == 3)) {
+          resumeDeepPending = true;
+          resumeDeepMid = resume.mid;
+          resumeDeepPos = resume.pos;
+        }
+      }
       loadedIndex = chosen;
       args.song = chosen;
       qqClient.prepare(qqTracks[chosen]);
@@ -687,9 +699,10 @@ int main(int argc, char** argv) {
   int likedOffset = loadedKind == 1 ? loadedLikedOffset : 0;
   bool likedExhausted = loadedKind == 1 && loadedLikedPartial;
   int playlistOffset = loadedKind == 3 ? (int)qqTracks.size() : 0;
-  bool playlistExhausted = loadedKind == 3 && qqTracks.size() < 30;
+  bool playlistExhausted = loadedKind == 3 && qqTracks.empty();
   bool moreLoading = false, moreRequested = false;
   int moreKind = 0;
+  std::shared_ptr<SourcePager> sourcePager;
   top.setSource(sourceName);
   std::vector<qq::QqPlaylist> playlists;
   std::vector<qq::BottomScreen::PlaylistView> playlistViews;
@@ -749,6 +762,73 @@ int main(int argc, char** argv) {
     }
   };
 
+  auto stopPager = [&]() {
+    if (sourcePager) {
+      sourcePager->stop = true;
+      sourcePager.reset();
+    }
+    moreLoading = false;
+  };
+
+  auto startPager = [&](int kind, long long pid, int offset) {
+    stopPager();
+    if (!useQq || (kind != 1 && kind != 3) || offset <= 0) return;
+    auto p = std::make_shared<SourcePager>();
+    p->kind = kind;
+    p->playlist = pid;
+    sourcePager = p;
+    moreLoading = true;
+    moreRequested = false;
+    p->th = std::thread([p, kind, pid, offset, dataDir]() {
+      try {
+        qq::QqClient client;
+        client.init(dataDir);
+        int off = offset;
+        int failures = 0;
+        while (!p->stop) {
+          std::vector<qq::QqTrack> page;
+          bool ok = kind == 1 ? client.liked(off, 30, page)
+                              : client.playlistTracks(pid, off, 30, page);
+          if (!ok) {
+            if (p->stop) break;
+            if (++failures <= 5) {
+              std::fprintf(stderr, "[qq] pager retry off=%d (%d)\n", off, failures);
+              std::this_thread::sleep_for(std::chrono::milliseconds(400 * failures));
+              continue;
+            }
+            if (page.empty()) {
+              p->exhausted = true;
+              std::fprintf(stderr, "[qq] pager end off=%d\n", off);
+            } else {
+              p->error = true;
+              std::fprintf(stderr, "[qq] pager failed off=%d\n", off);
+            }
+            break;
+          }
+          failures = 0;
+          if (page.empty()) {
+            p->exhausted = true;
+            break;
+          }
+          {
+            std::lock_guard<std::mutex> lock(p->mu);
+            p->page.insert(p->page.end(), page.begin(), page.end());
+          }
+          off += (int)page.size();
+          std::this_thread::sleep_for(std::chrono::milliseconds(150));
+        }
+      } catch (...) {
+        p->error = true;
+      }
+      p->done = true;
+    });
+    p->th.detach();
+    std::fprintf(stderr, "[qq] full pager start kind=%d offset=%d\n", kind, offset);
+  };
+
+  if (useQq && (sourceKind == 1 || sourceKind == 3) && qqTracks.size() >= 30)
+    startPager(sourceKind, sourcePlaylistId, (int)qqTracks.size());
+
   int pending = -1;
   auto fetchMore = [&]() {
     if (!moreRequested) return;
@@ -767,10 +847,8 @@ int main(int argc, char** argv) {
       appendTracks(more);
       if (moreKind == 1) {
         likedOffset += (int)more.size();
-        if (more.size() < 30) likedExhausted = true;
       } else {
         playlistOffset += (int)more.size();
-        if (more.size() < 30) playlistExhausted = true;
       }
       std::fprintf(stderr, "[qq] more page kind=%d -> %zu total\n", moreKind, songs.size());
     }
@@ -780,7 +858,7 @@ int main(int argc, char** argv) {
   };
 
   auto requestMore = [&]() {
-    if (!useQq || moreLoading || moreRequested) return;
+    if (!useQq || moreLoading || moreRequested || sourcePager) return;
     if (sourceKind == 1 && !likedExhausted)
       moreKind = 1;
     else if (sourceKind == 3 && !playlistExhausted && sourcePlaylistId > 0)
@@ -834,7 +912,7 @@ int main(int argc, char** argv) {
     first = std::max(0, std::min(first, maxStart));
     bottom->setQueueScroll(first);
   };
-  auto switchTo = [&](int idx) {
+  auto switchTo = [&](int idx, bool startPaused = false) {
     if (useQq) {
       if (idx < 0 || idx >= (int)songs.size()) return;
       qqClient.waitPrefetch();
@@ -843,7 +921,7 @@ int main(int argc, char** argv) {
       keepQueueVisible(idx);
       key = "s" + std::to_string(idx);
       pos = 0.0;
-      playing = true;
+      playing = !startPaused;
       audioEnded = false;
       if (qqAudio[idx].empty() && qqClient.prepare(qqTracks[idx]))
         qqAudio[idx] = qqTracks[idx].audioUrl;
@@ -854,7 +932,7 @@ int main(int argc, char** argv) {
       songs[idx].lrcPath = nt.lyricPath.empty() ? args.assets + "/lyrics/night.lrc" : nt.lyricPath;
       songs[idx].transPath = nt.transPath;
       songs[idx].duration = nt.interval > 0 ? (double)nt.interval : songs[idx].duration;
-      if (player.valid() && !qqAudio[idx].empty()) player.load(qqAudio[idx]);
+      if (player.valid() && !qqAudio[idx].empty()) player.load(qqAudio[idx], startPaused);
       top.beginTransition();
       // force: the song object may have been built before its metadata/vkey was prepared.
       top.load(key, songs[idx], true);
@@ -916,12 +994,12 @@ int main(int argc, char** argv) {
     moreRequested = false;
     if (kind == 1) {
       likedOffset = (int)tracks.size();
-      likedExhausted = tracks.size() < 30;
+      likedExhausted = tracks.empty();
       playlistOffset = 0;
       playlistExhausted = true;
     } else if (kind == 3) {
       playlistOffset = (int)tracks.size();
-      playlistExhausted = tracks.size() < 30;
+      playlistExhausted = tracks.empty();
       likedOffset = 0;
       likedExhausted = true;
     } else {
@@ -943,6 +1021,9 @@ int main(int argc, char** argv) {
     top.load(key, songs[0]);
     if (player.valid() && !qqAudio[0].empty()) player.load(qqAudio[0]);
     top.notify(sourceName);
+    resumeDeepPending = false;
+    resumeDeepMid.clear();
+    if (kind == 1 || kind == 3) startPager(kind, pid, (int)qqTracks.size());
     std::fprintf(stderr, "[qq] source -> %s (%zu tracks)\n", sourceName.c_str(), songs.size());
     return true;
   };
@@ -1126,6 +1207,51 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "[sleep] timer expired, paused\n");
       bottomForce = true;
       lastBottomDraw = 0;
+    }
+    if (sourcePager) {
+      std::vector<qq::QqTrack> batch;
+      {
+        std::lock_guard<std::mutex> lock(sourcePager->mu);
+        batch.swap(sourcePager->page);
+      }
+      if (!batch.empty()) {
+        appendTracks(batch);
+        if (sourcePager->kind == 1)
+          likedOffset += (int)batch.size();
+        else if (sourcePager->kind == 3)
+          playlistOffset += (int)batch.size();
+        bottomForce = true;
+        lastBottomDraw = 0;
+        if (resumeDeepPending) {
+          for (int i = 0; i < (int)qqTracks.size(); ++i) {
+            if (qqTracks[i].mid == resumeDeepMid) {
+              resumeDeepPending = false;
+              switchTo(i, true);
+              pos = resumeDeepPos;
+              if (useAudio) player.seek(pos);
+              top.notify("已恢复上次歌曲");
+              std::fprintf(stderr, "[qq] deep resume found at %d\n", i);
+              break;
+            }
+          }
+        }
+      }
+      if (sourcePager->done) {
+        if (sourcePager->exhausted) {
+          if (sourcePager->kind == 1)
+            likedExhausted = true;
+          else if (sourcePager->kind == 3)
+            playlistExhausted = true;
+        }
+        std::fprintf(stderr, "[qq] full pager done kind=%d total=%zu\n", sourcePager->kind,
+                     songs.size());
+        sourcePager->stop = true;
+        sourcePager.reset();
+        moreLoading = false;
+        moreRequested = false;
+        bottomForce = true;
+        lastBottomDraw = 0;
+      }
     }
     if (moreRequested) fetchMore();
     if (!songs.empty() && (cur >= (int)songs.size() - 3 ||

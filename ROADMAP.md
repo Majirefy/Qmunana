@@ -15,14 +15,14 @@
 - [x] Store package, catalog entry, icons, screenshots, validation
 - [x] New pixel-art Qmunana icon (v0.1.1)
 
-## v1.1 — Library, queue and lyrics (done)
+## v1.1–1.1.2 — Library, queue and lyrics (done)
 
 - [x] Playlist pagination (30 songs/page)
 - [x] Queue delete, drag reorder, play-next, up/down
 - [x] Bounded cover/lyric LRU cache (6 tracks)
 - [x] Lyric translation and ±10 s offset (three capsules)
 - [x] Startup restore paused on the Now Playing tab
-- [ ] Full liked history beyond the 600-song resume scan
+- [x] Full liked and playlist libraries loaded in background (3000+ songs)
 - [ ] Total app cache size/reset control
 - [ ] Audio quality selection (320K / 128K / AAC)
 - [ ] Seek preview and optional crossfade

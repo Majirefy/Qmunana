@@ -48,7 +48,7 @@ class QqClient {
   void invalidatePlaylists() { playlistsLoaded_ = false; }
   bool prepare(QqTrack& track);  // vkey (M800->M500->C400) + lyric + cover
   bool refreshSession();         // music.login.LoginServer/Login (refresh_token)
-  void prefetch(QqTrack& track); // background prepare (metadata/vkey/lyric/cover)
+  void prefetch(QqTrack track); // background prepare on a copy
   void waitPrefetch();
 
  private:

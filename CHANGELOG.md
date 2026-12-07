@@ -2,6 +2,17 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.1.2 — 2026-12-08
+
+### Full library
+
+- Removed the 600-song liked preload cap;
+- Liked songs and playlists now load every page in the background (30/page); the first page is immediate;
+- Pages are appended to the active queue automatically; 3758 liked songs were loaded end-to-end in testing;
+- Deep resume searches pages in the background and pauses at the saved track;
+- Prefetch now copies the track, avoiding dangling references when the queue grows in the background;
+- Failed pages are retried.
+
 ## 1.1.1 — 2026-12-08
 
 ### UI

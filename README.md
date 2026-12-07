@@ -13,15 +13,15 @@ source; the bottom panel is a touch-first player with a left icon tab bar.
 
 ## Release
 
-Current release: [Qmunana 1.1.1](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.1)  
-Release asset: [Qmunana-1.1.1-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.1/Qmunana-1.1.1-aarch64.zip)
+Current release: [Qmunana 1.1.2](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.2)  
+Release asset: [Qmunana-1.1.2-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.2/Qmunana-1.1.2-aarch64.zip)
 
-## Status — 1.1.1
+## Status — 1.1.2
 
 - Startup restores the last list/song/position but stays paused on the Now Playing tab
 - QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh
 - Hot chart, daily recommendations, liked songs and user playlists
-- Lazy pagination for liked songs and user playlists (30/page)
+- Full liked/playlist libraries load in the background (30/page), with no 600-song cap
 - Queue drag reorder, play-next, delete; bounded cover/lyric LRU cache
 - Lyric translation and ±10 s lyric offset
 - Album cover, lyrics, KTV highlight, stable end-of-song lyrics, 360 ms dissolve transition
@@ -78,7 +78,7 @@ device once).
 make                         # host build
 make store-bin               # aarch64 Store binary
 ./store/package.sh           # reproduce the release zip
-./store/validate.sh dist/Qmunana-1.1.1-aarch64.zip
+./store/validate.sh dist/Qmunana-1.1.2-aarch64.zip
 ```
 
 The Store binary links `libmpv`, `libass` and the stubs relative to its own directory
@@ -122,8 +122,9 @@ resume file stay in the app's `data/` and `cache/` folders. There is no telemetr
 ## Known limitations
 
 - QQ Music APIs are unofficial and can change or rate-limit.
-- Liked songs and playlists both page 30 songs at a time. Liked resume scans up to 600 songs;
-  a playlist resume can only match a track inside the first 30 loaded items.
+- Liked songs and playlists page 30 songs at a time in the background. The first page appears
+  immediately, but a very large library (3000+ songs) can take tens of seconds to finish appending.
+- Deep resume searches pages in the background and stays paused until the saved track is found.
 - The Hot Chart tab loads only the first 12 tracks; chart paging is not implemented yet.
 - The cover/blur/lyric texture LRU is capped at 6 tracks; there is no total app-cache size
   limit or clear-cache UI yet.
