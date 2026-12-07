@@ -1,0 +1,8 @@
+build/
+dist/
+store/runtime/
+data/
+cache/
+*.log
+.DS_Store
+shots/

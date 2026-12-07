@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.0 — 2026-12-07
+
+First public milestone, packaged for BananaOS Store.
+
+### Added
+
+- Dual-screen QQ Music player for RG DS Plus / BananaOS 0.6.0.
+- Top screen: album cover, blurred backdrop, KTV lyrics, source header, 360 ms dissolve
+  transition between tracks/sources.
+- Bottom screen: left icon tab bar, queue, progress drag, transport, play modes, playlist
+  page, settings page.
+- QQ QR login, session refresh, profile avatar/nickname and account switching.
+- Hot chart, daily recommendations, liked songs (paged), user playlists.
+- Resume last source/song/position.
+- Sleep timer (off/15/30/60/90/120 min), brightness and system volume.
+- LidGuard, bottom-panel backlight keeper and aw88166 AmpWatch (`ao-reload`).
+- BananaOS Store package: launch script, catalog entry, 32/256 px icons, 320×240
+  screenshots, package/validate tooling.
+
+### Known issues
+
+- Playlist tracks and resume scans are capped at the currently fetched pages.
+- Cache LRU, queue editing, lyric offset/translation and audio-quality selection are not
+  implemented yet.

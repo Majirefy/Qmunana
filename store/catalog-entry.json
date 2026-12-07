@@ -1,0 +1,44 @@
+{
+  "id": "qmunana",
+  "name": "Qmunana",
+  "tile": "Qmunana",
+  "kind": "app",
+  "developer": "Majirefy",
+  "genre": "Media",
+  "players": "1",
+  "releasedate": "20261207T232000",
+  "accent": "#5CE1A0",
+  "summary": "QQ Music on both RG DS Plus screens: cover and lyrics on top, touch controls below.",
+  "description": "Qmunana is an unofficial dual-screen QQ Music client for BananaOS on the RG DS Plus. The top screen shows the album cover, KTV lyrics, the current source and a 360 ms dissolve transition; the bottom screen is a touch player with a left icon tab bar, daily recommendations, liked songs, playlists, a scrollable queue, transport controls, volume and brightness. Sign in by QQ QR code to sync liked songs and playlists. Playback is audio-only through libmpv; the app streams 320K MP3 and never bundles music. Resume restores the last source, song and position. Requires internet access for QQ Music APIs.",
+  "icon": "apps/qmunana/icon.png",
+  "screenshots": [
+    "apps/qmunana/screen-top.png",
+    "apps/qmunana/screen-bottom.png",
+    "apps/qmunana/screen-settings.png"
+  ],
+  "devices": ["rgds-plus"],
+  "release": {
+    "github": "Majirefy/Qmunana",
+    "tag_prefix": "v",
+    "asset": "Qmunana-{version}-aarch64.zip"
+  },
+  "package": {
+    "root": "Qmunana",
+    "dest": "/storage/.config/rocknixds/qmunana",
+    "check": "bin/qmunana",
+    "keep": ["data", "cache"],
+    "executable": ["launch.sh", "bin/qmunana"],
+    "version_file": "VERSION",
+    "version_match": "([0-9]+[.][0-9]+[.][0-9]+)"
+  },
+  "menu": {
+    "system": "qmunana",
+    "folder": "/storage/.config/rocknixds/apps/qmunana",
+    "entry": "Qmunana.sh",
+    "launch": "launch.sh",
+    "ports": false,
+    "media": {
+      "image": "assets/icon-256.png"
+    }
+  }
+}

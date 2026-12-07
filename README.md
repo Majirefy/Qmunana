@@ -1,0 +1,134 @@
+# Qmunana
+
+**QQ Music, on both screens of the RG DS Plus.**
+
+Qmunana is an unofficial, native dual-screen QQ Music client for **BananaOS 0.6.0** on the
+Anbernic RG DS Plus. The top panel shows the album cover, KTV-style lyrics and the current
+source; the bottom panel is a touch-first player with a left icon tab bar.
+
+![Top screen](docs/screenshots/top.png)
+![Bottom screen](docs/screenshots/bottom.png)
+
+## Status — Milestone 1 (`v0.1.0`)
+
+- QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh
+- Hot chart, daily recommendations, liked songs and user playlists
+- Lazy pagination for liked songs
+- Album cover, lyrics, KTV highlight, 360 ms dissolve transition on the top screen
+- Left icon tab bar on the bottom: Now Playing / Daily / Liked / Playlists / Settings
+- Touch: progress drag, transport, order mode, queue scroll, playlist selection
+- Resume: last source, song and playback position across restarts
+- Sleep timer (off / 15 / 30 / 60 / 90 / 120 min), single-select
+- Brightness and system volume sliders
+- QQ profile avatar + nickname, logout confirmation, in-app QR account switching
+- Lid close/open handling, bottom-panel backlight keeper, aw88166 amplifier watchdog
+- Dual-screen KMSDRM + OpenGL ES 2 + libmpv audio-only playback
+- BananaOS Store package with catalog entry, icons, screenshots and validation
+
+## Controls
+
+| Input | Action |
+|---|---|
+| `START` / `X` | Play / pause |
+| `L1` / `R1` | Previous / next |
+| `L2` / `R2` | Seek −10 s / +10 s |
+| `Y` | Cycle play mode |
+| `SELECT` | Open queue overlay |
+| `B` | Quit (from player page) |
+| Touch | Tabs, progress drag, transport, queue scroll, playlist select |
+| `VOL±` | System volume (system OSD) |
+
+## Install
+
+### BananaOS Store
+
+Once the catalog entry is merged upstream, install **Qmunana** from the Store. The Store
+installs to `/storage/.config/rocknixds/qmunana` and keeps `data/` and `cache/` on update.
+
+### Ports fallback
+
+Download `Qmunana-{version}-aarch64.zip` from GitHub Releases and unpack it under
+`/data/roms/ports/`, then refresh the Ports menu. The app folder and `Qmunana.sh` are both
+included.
+
+## Login
+
+Qmunana starts with `--qq`; without a saved session it shows a QR code on the top screen.
+Scan with the mobile QQ app. Cookies are kept in `data/qq-cookies.txt` and refreshed on
+startup. The last source and position are kept in `data/resume.txt`.
+
+## Build
+
+Requirements: C++17, SDL2, SDL2_ttf, libmpv headers, Zig 0.17.1 for the aarch64 cross
+build, and the device SDL2/freetype dev libs under `build/devlibs` (`make libs` on the
+device once).
+
+```sh
+make                         # host build
+make store-bin               # aarch64 Store binary
+./store/package.sh           # reproduce the release zip
+./store/validate.sh dist/Qmunana-0.1.0-aarch64.zip
+```
+
+The Store binary links `libmpv`, `libass` and the stubs relative to its own directory
+(`$ORIGIN/../lib/...`); `store/launch.sh` sets `QMUNANA_DATA`, `QQ_STATE_DIR` and
+`LD_LIBRARY_PATH`.
+
+### Run on the device
+
+```sh
+make libs                    # copy the device dev libs once
+make device
+make deploy                  # /data/qqtest + /data/roms/ports/Qmunana.sh
+make run-device
+```
+
+## Architecture
+
+```text
+src/main.cpp          SDL2 init, dual windows, input, QQ queue, resume, sleep timer
+src/top_screen.cpp    cover, blur, KTV lyrics, source header, OSD, dissolve transition
+src/bottom_screen.cpp tab bar, player controls, queue, settings, playlists
+src/qq_api.cpp        toplist, daily, liked pages, playlists, vkey, lyric, cover, profile
+src/qq_login.cpp      QR ptlogin worker
+src/mpv_player.cpp    audio-only libmpv (vo=null, ao=alsa)
+src/touch_watch.cpp   Goodix evdev touch reader
+src/lid_guard.cpp     lid sleep hold/recover
+src/ampwatch.cpp      /dev/kmsg aw88166 failure → ao-reload
+```
+
+Both panels are separate SDL KMSDRM windows: display 0 is the top DSI-2 panel and display 1
+the bottom DSI-1 panel. The bottom UI is rendered at 4 Hz (or on change); the top stays at
+60 fps. See [docs/architecture.md](docs/architecture.md) for details.
+
+## Privacy
+
+Qmunana is unofficial and is not affiliated with Tencent or QQ Music. It never bundles
+music; playback streams audio through libmpv. Login cookies, cover/lyric caches and the
+resume file stay in the app's `data/` and `cache/` folders. There is no telemetry. See
+[PRIVACY.md](PRIVACY.md).
+
+## Known limitations
+
+- QQ Music APIs are unofficial and can change or rate-limit.
+- Liked pagination is implemented; playlist pagination is not yet.
+- Cache eviction/LRU, queue editing and lyric offset/translation are on the roadmap.
+- The current 320K path depends on the account's playable quality.
+- The Store catalog entry needs a one-time merge into the BananaOS upstream catalog.
+
+## Credits
+
+Built on the platform work proven by [Bilinana](https://github.com/Majirefy/Bilinana).
+Uses SDL2, SDL2_ttf, libmpv/FFmpeg, libass, stb_image, WenQuanYi Micro Hei and Source Han
+Sans KR. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).
+
+## Links
+
+- [ROADMAP.md](ROADMAP.md)
+- [CHANGELOG.md](CHANGELOG.md)
+- [Store packaging](store/README.md)
+- [BananaOS notes](docs/bananaos.md)
