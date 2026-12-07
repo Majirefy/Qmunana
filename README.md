@@ -9,6 +9,11 @@ source; the bottom panel is a touch-first player with a left icon tab bar.
 ![Top screen](docs/screenshots/top.png)
 ![Bottom screen](docs/screenshots/bottom.png)
 
+## Release
+
+Current milestone: [Qmunana 0.1.0 — Milestone 1](https://github.com/Majirefy/Qmunana/releases/tag/v0.1.0)  
+Release asset: [Qmunana-0.1.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v0.1.0/Qmunana-0.1.0-aarch64.zip)
+
 ## Status — Milestone 1 (`v0.1.0`)
 
 - QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh

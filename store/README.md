@@ -50,6 +50,10 @@ Qmunana/
 
 The Store extracts only `Qmunana/`; `Qmunana.sh` is a Ports fallback.
 
+The ready catalog branch is `Majirefy:store/qmunana` on the BananaLinux fork:
+<https://github.com/Majirefy/BananaLinux/pull/new/store/qmunana>. It adds the entry and
+`store/apps/qmunana/*`; a maintainer merge is the one-time Store activation.
+
 ## Build the release package
 
 ```sh
