@@ -103,6 +103,27 @@ std::unordered_map<std::string, SDL_Texture*>& roundCache() {
   return cache;
 }
 
+void fillPie(SDL_Renderer* r, int cx, int cy, int rad, double progress, SDL_Color c) {
+  if (progress <= 0.0) return;
+  progress = std::min(1.0, progress);
+  SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+  const double twoPi = 6.283185307179586;
+  int steps = std::max(8, (int)(90 * progress));
+  for (int i = 0; i <= steps; ++i) {
+    double a = -1.5707963267948966 + twoPi * progress * i / steps;
+    SDL_RenderDrawLine(r, cx, cy, cx + (int)std::lround(rad * std::cos(a)),
+                       cy + (int)std::lround(rad * std::sin(a)));
+  }
+}
+
+void circleOutline(SDL_Renderer* r, int cx, int cy, int rad) {
+  for (int i = 0; i <= 96; ++i) {
+    double a = 6.283185307179586 * i / 96.0;
+    SDL_RenderDrawPoint(r, cx + (int)std::lround(rad * std::cos(a)),
+                        cy + (int)std::lround(rad * std::sin(a)));
+  }
+}
+
 void clearRoundCache() {
   for (auto& kv : roundCache())
     if (kv.second) SDL_DestroyTexture(kv.second);
@@ -777,14 +798,16 @@ void TopScreen::drawHeader(double /*pos*/, bool playing) {
   drawText("Qmunana", textX, 42, 26, SDL_Color{0xD8, 0xDC, 0xE4, 255}, false, 255);
   int w = textWidth("Qmunana", 26);
   drawText("·  RG DS Plus", textX + w + 16, 48, 20, kFaint, false, 200);
-  if (!playing) {
-    drawText("已暂停", kWidth - 200, 48, 20, kDim, false, 220);
-  }
   char clock[16];
   std::time_t t = std::time(nullptr);
   std::tm tm{};
   localtime_r(&t, &tm);
   std::strftime(clock, sizeof clock, "%H:%M", &tm);
+  if (!playing) {
+    int clockH = textHeight(clock, 24);
+    int pauseH = textHeight("已暂停", 20);
+    drawText("已暂停", kWidth - 200, 42 + (clockH - pauseH) / 2, 20, kDim, false, 220);
+  }
   drawTextRight(clock, kWidth - 64, 42, 24, kDim);
   SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
   SDL_SetRenderDrawColor(ren_, 255, 255, 255, 26);
@@ -831,12 +854,14 @@ void TopScreen::drawLyrics(const Media* m, double pos) {
   cur = ellipsize(cur, cs, maxW);
   int curH = textHeight(cur, cs);
   std::string tr;
-  for (const auto& tl : m->trans) {
-    if (std::fabs(tl.t - lines[idx].t) <= 0.35) {
-      tr = tl.text;
-      break;
+  if (translationVisible_)
+    for (const auto& tl : m->trans) {
+      if (std::fabs(tl.t - lines[idx].t) <= 0.35) {
+        tr = tl.text;
+        break;
+      }
     }
-  }
+  if (tr == "//") tr.clear();
   tr = ellipsize(tr, 18, maxW);
   const int trH = tr.empty() ? 0 : textHeight(tr, 18) + 2;
   const int upSize = 22;
@@ -1020,7 +1045,7 @@ void TopScreen::drawQueue() {
   fillRound(ren_, SDL_Rect{px, py, pw, 1}, 1, SDL_Color{255, 255, 255, 255}, 34);
   drawText("播放队列", px + 30, py + 22, 28, kText, false, 255);
   char sub[64];
-  std::snprintf(sub, sizeof sub, "%zu 首 · 热歌榜", queueSongs_.size());
+  std::snprintf(sub, sizeof sub, "%zu 首 · %s", queueSongs_.size(), sourceName_.c_str());
   drawText(sub, px + 30, py + 60, 16, kDim, false, 210);
 
   const int rows = 7;

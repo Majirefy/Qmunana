@@ -21,6 +21,7 @@ struct QqPlaylist {
 
 struct QqTrack {
   std::string mid;
+  long long songId = 0;
   std::string mediaMid;
   std::string title;
   std::string artist;
@@ -30,13 +31,15 @@ struct QqTrack {
   std::string audioUrl;
   std::string lyricPath;
   std::string coverPath;
-  std::string transPath;  // optional translated LRC
+  std::string transPath;
+  std::string quality;  // optional translated LRC
 };
 
 class QqClient {
  public:
   ~QqClient();
   void init(const std::string& dataDir);
+  void setQuality(int q) { quality_ = q < 0 ? 0 : (q > 2 ? 2 : q); }
   bool haveLogin() const { return !uin_.empty(); }
   bool topList(int topid, int limit, std::vector<QqTrack>& out);
   bool searchOne(const std::string& keyword, QqTrack& out);
@@ -48,6 +51,7 @@ class QqClient {
   void invalidatePlaylists() { playlistsLoaded_ = false; }
   bool prepare(QqTrack& track);  // vkey (M800->M500->C400) + lyric + cover
   bool refreshSession();         // music.login.LoginServer/Login (refresh_token)
+  bool downloadAudio(const std::string& url, const std::string& outPath) const;
   void prefetch(QqTrack track); // background prepare on a copy
   void waitPrefetch();
 
@@ -63,6 +67,7 @@ class QqClient {
   std::string dataDir_ = "/data/qqtest/data";
   std::string jar_;
   std::string uin_;
+  int quality_ = 0;
   std::thread prefetchThread_;
   bool playlistsLoaded_ = false;
   std::vector<QqPlaylist> playlistsCache_;

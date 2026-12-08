@@ -139,6 +139,14 @@ void MpvAudioPlayer::poll() {
 
 void MpvAudioPlayer::togglePause() { setPaused(!paused_); }
 
+void MpvAudioPlayer::setVolume(int volume) {
+  if (!mpv_) return;
+  volume = std::max(0, std::min(100, volume));
+  char b[16];
+  std::snprintf(b, sizeof b, "%d", volume);
+  mpv_set_property_string(mpv_, "volume", b);
+}
+
 void MpvAudioPlayer::setPaused(bool paused) {
   if (!mpv_) return;
   paused_ = paused;
@@ -179,6 +187,7 @@ bool MpvAudioPlayer::load(const std::string&, bool) { return false; }
 void MpvAudioPlayer::poll() {}
 void MpvAudioPlayer::togglePause() {}
 void MpvAudioPlayer::setPaused(bool) {}
+void MpvAudioPlayer::setVolume(int) {}
 void MpvAudioPlayer::seek(double) {}
 void MpvAudioPlayer::reloadAudio() {}
 

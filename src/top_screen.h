@@ -54,6 +54,8 @@ class TopScreen {
   bool setBrandIcon(const std::string& path);
   void setSource(const std::string& source) { sourceName_ = source; }
   void setLyricOffset(double seconds) { lyricOffset_ = seconds; }
+  void setTranslationVisible(bool v) { translationVisible_ = v; }
+  void setDownloadProgress(double progress) { downloadProgress_ = progress; }
   bool has(const std::string& key) const { return media_.count(key) != 0; }
 
   void draw(const std::string& key, const Song& song, double pos, bool playing);
@@ -133,6 +135,8 @@ class TopScreen {
   std::list<std::string> mediaOrder_;
   std::string currentKey_;
   double lyricOffset_ = 0.0;
+  bool translationVisible_ = true;
+  double downloadProgress_ = -1.0;
   std::string sourceName_ = "热歌榜";
   SDL_Texture* trans_ = nullptr;
   SDL_Texture* brand_ = nullptr;

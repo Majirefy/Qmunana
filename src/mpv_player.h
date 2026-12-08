@@ -16,6 +16,7 @@ class MpvAudioPlayer {
   void poll();
   void togglePause();
   void setPaused(bool paused);
+  void setVolume(int volume);
   void seek(double seconds);
   void reloadAudio();
   void shutdown();

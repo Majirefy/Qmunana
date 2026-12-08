@@ -138,7 +138,13 @@ void QqLogin::start(const std::string& dataDir) {
   dataDir_ = dataDir;
   ::mkdir(dataDir_.c_str(), 0755);
   jar_ = dataDir_ + "/qq-cookies.txt";
-  qr_ = dataDir_ + "/qq-qr.png";
+  // A fresh path per attempt: TopScreen caches by path and would otherwise keep showing
+  // the previous QR while the worker overwrites the same file.
+  qr_ = dataDir_ + "/qq-qr-" +
+        std::to_string((long long)std::chrono::duration_cast<std::chrono::milliseconds>(
+                           std::chrono::steady_clock::now().time_since_epoch())
+                           .count()) +
+        ".png";
   stop_ = false;
   state_ = kRunning;
   setStatus("正在获取二维码…");

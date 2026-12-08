@@ -144,6 +144,24 @@ bool QqClient::getFile(const std::string& url, const std::string& outPath, bool 
   return sz > (binary ? 512 : 2);
 }
 
+bool QqClient::downloadAudio(const std::string& url, const std::string& outPath) const {
+  std::string tmp = outPath + ".part";
+  std::string cmd = "curl -sS -L --max-time 180 -A " + quote(kUa) + " -e " +
+                    quote("https://y.qq.com/") + " -o " + quote(tmp) + " " + quote(url) +
+                    " 2>/dev/null";
+  int rc = std::system(cmd.c_str());
+  if (rc != 0) {
+    std::remove(tmp.c_str());
+    return false;
+  }
+  long sz = fileSize(tmp);
+  if (sz < 512) {
+    std::remove(tmp.c_str());
+    return false;
+  }
+  return std::rename(tmp.c_str(), outPath.c_str()) == 0;
+}
+
 bool QqClient::getJson(const std::string& url, std::string& out) {
   std::string path = dataDir_ + "/_get.json";
   if (!getFile(url, path, false)) return false;
@@ -196,6 +214,8 @@ bool QqClient::topList(int topid, int limit, std::vector<QqTrack>& out) {
     if (!d) continue;
     QqTrack t;
     t.mid = sfield(*d, "songmid");
+    t.songId = (long long)ifield(*d, "id");
+    if (t.songId <= 0) t.songId = (long long)ifield(*d, "songid");
     t.mediaMid = sfield(*d, "strMediaMid");
     if (t.mediaMid.empty()) t.mediaMid = t.mid;
     t.title = sfield(*d, "songname");
@@ -234,6 +254,8 @@ bool QqClient::searchOne(const std::string& keyword, QqTrack& out) {
   const auto& first = list->get<picojson::array>()[0];
   out = QqTrack{};
   out.mid = sfield(first, "songmid");
+  out.songId = (long long)ifield(first, "id");
+  if (out.songId <= 0) out.songId = (long long)ifield(first, "songid");
   out.mediaMid = sfield(first, "media_mid");
   if (out.mediaMid.empty()) out.mediaMid = out.mid;
   out.title = sfield(first, "songname");
@@ -287,6 +309,8 @@ bool QqClient::liked(int offset, int limit, std::vector<QqTrack>& out) {
   for (const auto& s : list->get<picojson::array>()) {
     QqTrack t;
     t.mid = sfield(s, "mid");
+    t.songId = (long long)ifield(s, "id");
+    if (t.songId <= 0) t.songId = (long long)ifield(s, "songid");
     const picojson::value* file = member(s, "file");
     t.mediaMid = file ? sfield(*file, "media_mid") : std::string();
     if (t.mediaMid.empty()) t.mediaMid = t.mid;
@@ -400,6 +424,8 @@ bool QqClient::daily(int limit, std::vector<QqTrack>& out) {
   for (const auto& s : list->get<picojson::array>()) {
     QqTrack t;
     t.mid = sfield(s, "mid");
+    t.songId = (long long)ifield(s, "id");
+    if (t.songId <= 0) t.songId = (long long)ifield(s, "songid");
     const picojson::value* file = member(s, "file");
     t.mediaMid = file ? sfield(*file, "media_mid") : std::string();
     if (t.mediaMid.empty()) t.mediaMid = t.mid;
@@ -516,6 +542,8 @@ bool QqClient::playlistTracks(long long id, int offset, int limit, std::vector<Q
   for (const auto& s : list->get<picojson::array>()) {
     QqTrack t;
     t.mid = sfield(s, "mid");
+    t.songId = (long long)ifield(s, "id");
+    if (t.songId <= 0) t.songId = (long long)ifield(s, "songid");
     const picojson::value* file = member(s, "file");
     t.mediaMid = file ? sfield(*file, "media_mid") : std::string();
     if (t.mediaMid.empty()) t.mediaMid = t.mid;
@@ -542,8 +570,16 @@ bool QqClient::fetchVkey(QqTrack& track) {
   static const struct {
     const char* q;
     const char* ext;
-  } qualities[] = {{"M800", ".mp3"}, {"M500", ".mp3"}, {"C400", ".m4a"}};
-  for (const auto& q : qualities) {
+    const char* label;
+  } qualities[] = {{"M800", ".mp3", "HQ 320K"},
+                   {"M500", ".mp3", "128K"},
+                   {"C400", ".m4a", "AAC"}};
+  static const int highOrder[] = {0, 1, 2};
+  static const int standardOrder[] = {1, 0, 2};
+  static const int aacOrder[] = {2, 0, 1};
+  const int* order = quality_ == 1 ? standardOrder : (quality_ == 2 ? aacOrder : highOrder);
+  for (int qi = 0; qi < 3; ++qi) {
+    const auto& q = qualities[order[qi]];
     std::string filename = std::string(q.q) + track.mediaMid + q.ext;
     picojson::object param;
     param["filename"] = picojson::value(picojson::array{picojson::value(filename)});
@@ -585,20 +621,78 @@ bool QqClient::fetchVkey(QqTrack& track) {
     if (sipv && sipv->is<picojson::array>() && !sipv->get<picojson::array>().empty())
       sip = sv(sipv->get<picojson::array>()[0]);
     track.audioUrl = (purl.rfind("http", 0) == 0) ? purl : sip + purl;
-    std::fprintf(stderr, "[qq] vkey %s %s purl=%zu\n", q.q, track.title.c_str(),
-                 track.audioUrl.size());
+    track.quality = q.label;
+    std::fprintf(stderr, "[qq] vkey %s %s (%s) purl=%zu\n", q.q, track.title.c_str(),
+                 q.label, track.audioUrl.size());
     return true;
   }
   std::fprintf(stderr, "[qq] vkey failed for %s\n", track.title.c_str());
   return false;
 }
 
+namespace {
+std::string base64Decode(const std::string& in) {
+  auto val = [](unsigned char c) -> int {
+    if (c >= 'A' && c <= 'Z') return c - 'A';
+    if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+    if (c >= '0' && c <= '9') return c - '0' + 52;
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+  };
+  std::string out;
+  int buf = 0, bits = 0;
+  for (unsigned char c : in) {
+    int d = val(c);
+    if (d < 0) continue;
+    buf = (buf << 6) | d;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      out += (char)((buf >> bits) & 0xFF);
+    }
+  }
+  return out;
+}
+}  // namespace
+
 bool QqClient::fetchLyric(QqTrack& track) {
   std::string path = dataDir_ + "/lyric-" + track.mid + ".lrc";
   std::string transPath = dataDir_ + "/lyric-" + track.mid + ".trans.lrc";
+  auto fetchTrans = [&]() {
+    if (track.songId <= 0 || fileSize(transPath) > 8) return;
+    picojson::object lp;
+    lp["songMID"] = picojson::value(track.mid);
+    lp["songID"] = picojson::value((double)track.songId);
+    lp["type"] = picojson::value(1.0);
+    lp["trans"] = picojson::value(1.0);
+    picojson::object lr;
+    lr["module"] = picojson::value("music.musichallSong.PlayLyricInfo");
+    lr["method"] = picojson::value("GetPlayLyricInfo");
+    lr["param"] = picojson::value(lp);
+    picojson::object lb;
+    lb["req_1"] = picojson::value(lr);
+    std::string lt;
+    if (!postJson("https://u.y.qq.com/cgi-bin/musicu.fcg", picojson::value(lb).serialize(), lt))
+      return;
+    picojson::value lv;
+    if (!picojson::parse(lv, lt).empty()) return;
+    const picojson::value* lresp = member(lv, "req_1");
+    const picojson::value* ldata = lresp ? member(*lresp, "data") : nullptr;
+    if (!ldata) return;
+    std::string tr = sfield(*ldata, "trans");
+    if (tr.empty()) return;
+    if (tr.find('[') == std::string::npos) tr = base64Decode(tr);
+    std::ofstream tf(transPath, std::ios::binary);
+    tf << tr;
+    track.transPath = transPath;
+  };
   if (fileSize(path) > 8) {
     track.lyricPath = path;
-    if (fileSize(transPath) > 8) track.transPath = transPath;
+    if (fileSize(transPath) > 8)
+      track.transPath = transPath;
+    else
+      fetchTrans();
     return true;
   }
   char url[768];
@@ -622,13 +716,16 @@ bool QqClient::fetchLyric(QqTrack& track) {
   }
   track.lyricPath = path;
   std::string trans = htmlUnescape(sfield(v, "trans"));
-  if (!trans.empty()) {
+  if (trans.empty()) {
+    fetchTrans();
+  } else {
+    if (trans.find('[') == std::string::npos) trans = base64Decode(trans);
     std::ofstream tf(transPath, std::ios::binary);
     tf << trans;
     track.transPath = transPath;
   }
-  std::fprintf(stderr, "[qq] lyric %s %zu bytes, trans %zu bytes\n", track.title.c_str(),
-               lyric.size(), trans.size());
+  std::fprintf(stderr, "[qq] lyric %s %zu bytes, trans %lld bytes\n", track.title.c_str(),
+               lyric.size(), (long long)fileSize(transPath));
   return true;
 }
 

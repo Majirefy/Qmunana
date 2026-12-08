@@ -2,6 +2,39 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.2.0 — 2026-12-09
+
+### Library pages
+
+- Added independent Daily, Liked, Playlists and Hot Charts pages with the same margins and bottom edges as Now Playing;
+- Daily calendar header, Liked header actions and playlist/hot card grids;
+- Like/playlist/hot data loads on a background PageLoader, so TabBar switching is immediate;
+- Cached page data is reused; re-entering a page after five minutes triggers a quiet background refresh;
+- Manual Refresh button on all four library pages;
+- Card taps load playlist/chart tracks in the background instead of blocking the UI;
+- Play All is background-loaded and switches to Now Playing when ready.
+
+### Queue / playback
+
+- Queue edits are persisted immediately, including drag reorder and menu actions;
+- Added sort by song title / artist and duplicate removal;
+- Previous/Next turns fully green only while the button is held and clears on release before the track switch;
+- Login QR now uses a unique path per attempt, fixing stale QR codes.
+
+### Lyrics / status
+
+- Translation is fetched from the `musicu` lyric endpoint with `trans=1` and base64-decoded when needed;
+- Translation toggle in the player controls persists across restarts;
+- Offline files can be cleared from Settings;
+- Added a battery icon with percentage in the bottom header.
+
+### UI
+
+- Rounded album covers are alpha-clipped at load time;
+- Playlist page reuses the exact Now Playing queue panel geometry and row style;
+- Hot chart cards align to the full 76–976 width and use real first-track covers;
+- Header status text and battery are vertically centered with fixed spacing.
+
 ## 1.1.2 — 2026-12-08
 
 ### Full library

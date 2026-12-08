@@ -12,6 +12,10 @@
 #include <tuple>
 
 
+#ifndef QMUNANA_VERSION
+#define QMUNANA_VERSION "dev"
+#endif
+
 namespace qq {
 namespace {
 const SDL_Color kBg{10, 11, 16, 255};
@@ -151,6 +155,8 @@ BottomScreen::~BottomScreen() {
   if (gearTex_) SDL_DestroyTexture(gearTex_);
   if (userIconTex_) SDL_DestroyTexture(userIconTex_);
   if (avatarTex_) SDL_DestroyTexture(avatarTex_);
+  for (auto& kv : covers_)
+    if (kv.second) SDL_DestroyTexture(kv.second);
 }
 
 bool BottomScreen::init(SDL_Renderer* ren, const std::string& fontPath,
@@ -216,6 +222,51 @@ TTF_Font* BottomScreen::krFont(int size) {
   }
   krFonts_[size] = f;
   return f;
+}
+
+SDL_Texture* BottomScreen::coverTexture(const std::string& path) {
+  if (path.empty()) return nullptr;
+  auto it = covers_.find(path);
+  if (it != covers_.end()) return it->second;
+  int w = 0, h = 0, n = 0;
+  unsigned char* data = stbi_load(path.c_str(), &w, &h, &n, 4);
+  SDL_Texture* tex = nullptr;
+  if (data) {
+    // Clip the image itself to a rounded square, so no square corner leaks out.
+    float rr = std::min(w, h) * 0.075f;
+    float hw = w * 0.5f, hh = h * 0.5f;
+    for (int y = 0; y < h; ++y) {
+      for (int x = 0; x < w; ++x) {
+        int hit = 0;
+        for (int sy = 0; sy < 4; ++sy) {
+          for (int sx = 0; sx < 4; ++sx) {
+            float px = x + (sx + 0.5f) * 0.25f, py = y + (sy + 0.5f) * 0.25f;
+            float qx = std::fabs(px - hw) - (hw - rr);
+            float qy = std::fabs(py - hh) - (hh - rr);
+            float ax = std::max(qx, 0.0f), ay = std::max(qy, 0.0f);
+            float d = std::sqrt(ax * ax + ay * ay) + std::min(std::max(qx, qy), 0.0f) - rr;
+            if (d <= 0.35f) ++hit;
+          }
+        }
+        data[((size_t)y * w + x) * 4 + 3] =
+            (unsigned char)((int)data[((size_t)y * w + x) * 4 + 3] * hit / 16);
+      }
+    }
+    SDL_Surface* s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (s) {
+      SDL_LockSurface(s);
+      for (int y = 0; y < h; ++y)
+        std::memcpy((Uint8*)s->pixels + (size_t)y * s->pitch, data + (size_t)y * w * 4,
+                    (size_t)w * 4);
+      SDL_UnlockSurface(s);
+      tex = SDL_CreateTextureFromSurface(ren_, s);
+      SDL_FreeSurface(s);
+    }
+    stbi_image_free(data);
+  }
+  if (tex) SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+  covers_[path] = tex;
+  return tex;
 }
 
 void BottomScreen::textRuns(const std::string& s, int size, std::vector<Run>& out) {
@@ -286,6 +337,32 @@ SDL_Texture* BottomScreen::text(const std::string& s, int size) {
   return t.t;
 }
 
+void BottomScreen::drawBatteryBadge(int rightX, int y) {
+  if (batteryPct_ < 0) return;
+  std::string pct = std::to_string(batteryPct_) + "%";
+  if (batteryCharging_) pct += "+";
+  int pw = textWidth(pct, 14);
+  const int iconW = 33;
+  int x = rightX - (pw + 6 + iconW);
+  SDL_Texture* tex = text(pct, 14);
+  if (!tex) return;
+  int tw = 0, th = 0;
+  SDL_QueryTexture(tex, nullptr, nullptr, &tw, &th);
+  SDL_SetTextureColorMod(tex, kText.r, kText.g, kText.b);
+  SDL_Rect dst{x, y, tw, th};
+  SDL_RenderCopy(ren_, tex, nullptr, &dst);
+  SDL_SetTextureColorMod(tex, 255, 255, 255);
+  int bodyX = x + pw + 6;
+  int bodyY = y + 2;
+  roundRect(ren_, SDL_Rect{bodyX, bodyY, 30, 14}, 4, SDL_Color{17, 20, 27, 255});
+  roundOutline(ren_, SDL_Rect{bodyX, bodyY, 30, 14}, 4, SDL_Color{150, 156, 170, 255}, 240, 1);
+  int fillW = (int)std::lround(26.0 * std::max(0, std::min(100, batteryPct_)) / 100.0);
+  if (fillW > 0)
+    roundRect(ren_, SDL_Rect{bodyX + 2, bodyY + 2, fillW, 10}, 2,
+              batteryPct_ <= 20 ? SDL_Color{240, 120, 110, 255} : kAccent);
+  fillRect(ren_, SDL_Rect{bodyX + 30, bodyY + 4, 3, 6}, SDL_Color{150, 156, 170, 255});
+}
+
 int BottomScreen::textWidth(const std::string& s, int size) {
   std::vector<Run> rs;
   textRuns(s, size, rs);
@@ -346,9 +423,13 @@ void BottomScreen::setAvatar(const std::string& path) {
 void BottomScreen::draw(const Song& song, double pos, bool playing, const std::string& mode,
                         int tab, const std::vector<PlaylistView>& playlists,
                         int playlistScroll, int brightness, int volume, int sleepMinutes,
-                        double lyricOffset, bool loadingMore, int queueMenuRow, int queueDragRow,
-                        bool loggedIn, const std::string& accountName, bool logoutConfirm,
-                        const std::vector<Song>& queue, int cur) {
+                        int sleepRemainingSec, double downloadProgress, int downloadPending,
+                        int downloadRow, double lyricOffset, int audioQuality,
+                        long long cacheBytes, bool scrubbing, bool loadingMore,
+                        int queueMenuRow, bool queueMenuOffline, int queueDragRow, bool loggedIn,
+                        const std::string& accountName, bool logoutConfirm,
+                        const std::vector<Song>& queue, int cur,
+                        const std::vector<char>& offline, const PageModel& page) {
   fillRect(ren_, SDL_Rect{0, 0, kWidth, kHeight}, kBg);
 
   // Left icon tab bar.  The header strip keeps the normal page background; the bar starts
@@ -428,8 +509,8 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     }
   }
 
-  // Full-page tabs: playlists / settings (the tab bar stays visible).
-  if (tab == 3 || tab == 4) {
+  // Library pages and settings (the tab bar stays visible).
+  if (tab != 0) {
     auto labelPage = [&](const std::string& t, int x, int y, int size, SDL_Color c) {
       auto* tex = text(t, size);
       if (!tex) return;
@@ -440,32 +521,249 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
       SDL_RenderCopy(ren_, tex, nullptr, &dst);
       SDL_SetTextureColorMod(tex, 255, 255, 255);
     };
-    labelPage(tab == 3 ? "收藏歌单" : "设置", 76, 22, 22, kText);
-    labelPage("RG DS Plus", kWidth - 48 - textWidth("RG DS Plus", 14), 25, 14, kDim);
+    const char* pageTitle = tab == 1 ? "今日推荐"
+                            : tab == 2 ? "我的收藏"
+                            : tab == 3 ? "歌单"
+                            : tab == 4 ? "设置"
+                                       : "热歌榜";
+    labelPage(pageTitle, 76, 22, 22, kText);
+    std::string rightStatus;
+    if (downloadProgress >= 0.0) {
+      char sb[48];
+      if (downloadPending > 0)
+        std::snprintf(sb, sizeof sb, "下载 %d%% +%d",
+                      std::max(0, std::min(99, (int)(downloadProgress * 100))), downloadPending);
+      else
+        std::snprintf(sb, sizeof sb, "下载 %d%%",
+                      std::max(0, std::min(99, (int)(downloadProgress * 100))));
+      rightStatus = sb;
+    } else if (sleepRemainingSec > 0) {
+      char sb[32];
+      std::snprintf(sb, sizeof sb, "睡眠 %d:%02d", sleepRemainingSec / 60,
+                    sleepRemainingSec % 60);
+      rightStatus = sb;
+    }
+    int batteryRight = kWidth - 48;
+    if (batteryPct_ >= 0) {
+      std::string bpct = std::to_string(batteryPct_) + "%" + (batteryCharging_ ? "+" : "");
+      int batteryW = textWidth(bpct, 14) + 6 + 33;
+      if (!rightStatus.empty()) {
+        int statusRight = batteryRight - batteryW - 16;
+        labelPage(rightStatus, statusRight - textWidth(rightStatus, 14), 25, 14, kDim);
+      }
+      drawBatteryBadge(batteryRight, 25);
+    } else if (!rightStatus.empty()) {
+      labelPage(rightStatus, batteryRight - textWidth(rightStatus, 14), 25, 14, kDim);
+    }
+    if (tab == 1 || tab == 2 || tab == 3 || tab == 5) {
+      roundRect(ren_, SDL_Rect{660, 15, 90, 34}, 17, SDL_Color{27, 30, 38, 255});
+      labelPage("刷新", 705 - textWidth("刷新", 14) / 2, 23, 14, kDim);
+    } else if (tab == 4) {
+      roundRect(ren_, SDL_Rect{660, 15, 90, 34}, 17, SDL_Color{27, 30, 38, 255});
+      labelPage("关于", 705 - textWidth("关于", 14) / 2, 23, 14, kDim);
+    }
     fillRect(ren_, SDL_Rect{0, 63, kWidth, 1}, kLine);
-    if (tab == 3) roundRect(ren_, SDL_Rect{88, 88, 888, 600}, 18, kPanel);
-    if (tab == 3) {
-      labelPage("收藏歌单", 120, 112, 26, kText);
-      char pc[32];
-      std::snprintf(pc, sizeof pc, "%zu 个", playlists.size());
-      labelPage(pc, 956 - textWidth(pc, 14), 122, 14, kDim);
-      if (playlists.empty()) {
-        labelPage("暂无歌单，或加载失败", 120, 172, 18, kDim);
+    if (page.about) {
+      SDL_SetRenderDrawBlendMode(ren_, SDL_BLENDMODE_BLEND);
+      fillRect(ren_, SDL_Rect{0, 0, kWidth, kHeight}, SDL_Color{0, 0, 0, 190});
+      roundRect(ren_, SDL_Rect{212, 64, 600, 636}, 24, SDL_Color{24, 27, 35, 255});
+      roundOutline(ren_, SDL_Rect{212, 64, 600, 636}, 24, SDL_Color{70, 76, 90, 255}, 255, 1);
+      SDL_Texture* icon = aboutIconPath_.empty() ? nullptr : coverTexture(aboutIconPath_);
+      if (icon) {
+        SDL_Rect dst{448, 92, 128, 128};
+        SDL_RenderCopy(ren_, icon, nullptr, &dst);
       } else {
-        const int rows = 8, rowH = 62;
-        int maxStart = std::max(0, (int)playlists.size() - rows);
+        roundRect(ren_, SDL_Rect{448, 92, 128, 128}, 28, SDL_Color{38, 52, 46, 255});
+      }
+      labelPage("Qmunana", 512 - textWidth("Qmunana", 30) / 2, 236, 30, kText);
+      std::string ver = std::string("v") + QMUNANA_VERSION;
+      labelPage(ver, 512 - textWidth(ver, 15) / 2, 278, 15, kAccent);
+      fillRect(ren_, SDL_Rect{260, 312, 504, 1}, kLine);
+      const char* desc1 = "第三方 QQ 音乐客户端";
+      const char* desc2 = "专为 BananaOS / RG DS Plus 开发";
+      labelPage(desc1, 512 - textWidth(desc1, 16) / 2, 330, 16, kText);
+      labelPage(desc2, 512 - textWidth(desc2, 14) / 2, 360, 14, kDim);
+      const char* lines[4] = {
+          "项目地址：github.com/Majirefy/Qmunana",
+          "作者：Majirefy@Augix",
+          "B站：Augix频道",
+          "技术支持：知喵～（B站：知喵～）"};
+      int ly = 408;
+      for (const char* line : lines) {
+        labelPage(line, 512 - textWidth(line, 15) / 2, ly, 15, kText);
+        ly += 40;
+      }
+      const char* close = "点击任意位置或按 B 关闭";
+      labelPage(close, 512 - textWidth(close, 13) / 2, 650, 13, kDim);
+      return;
+    }
+    if (page.loading) {
+      labelPage("正在加载…", 460, 350, 18, kDim);
+      return;
+    }
+    auto playAllButton = [&](int x, int y) {
+      roundRect(ren_, SDL_Rect{x, y, 150, 42}, 21, SDL_Color{26, 52, 40, 255});
+      labelPage("全部播放", x + 42, y + 11, 16, kAccent);
+    };
+    auto coverCard = [&](int x, int y, int size, const std::string& path,
+                         const std::string& title, const std::string& sub, bool active) {
+      SDL_Texture* tex = coverTexture(path);
+      if (tex) {
+        SDL_Rect dst{x, y, size, size};
+        SDL_RenderCopy(ren_, tex, nullptr, &dst);
+      } else {
+        roundRect(ren_, SDL_Rect{x, y, size, size}, 14, SDL_Color{27, 31, 40, 255});
+        labelPage("♪", x + size / 2 - 9, y + size / 2 - 18, 30, kDim);
+      }
+      roundOutline(ren_, SDL_Rect{x, y, size, size}, 14,
+                   active ? kAccent : SDL_Color{255, 255, 255, 22}, 255, active ? 3 : 1);
+      labelPage(fit(title, 15, size), x, y + size + 7, 15, active ? kAccent : kText);
+      if (!sub.empty()) labelPage(fit(sub, 12, size), x, y + size + 28, 12, kDim);
+    };
+    auto songRows = [&](int x, int y, int w, int rowH, int rows) {
+      int maxStart = std::max(0, (int)queue.size() - rows);
+      int start = std::max(0, std::min(queueScroll_, maxStart));
+      for (int i = start; i < (int)queue.size() && i < start + rows; ++i) {
+        int ry = y + (i - start) * rowH;
+        SDL_Rect row{x, ry + 2, w, rowH - 4};
+        if (i == cur) roundRect(ren_, row, row.h / 2, SDL_Color{255, 255, 255, 18});
+        char idx[8];
+        std::snprintf(idx, sizeof idx, "%02d", i + 1);
+        int ih = TTF_FontHeight(font(12));
+        labelPage(idx, x + 12, ry + (rowH - ih) / 2, 12, kDim);
+        int tx = x + 42, right = x + w - 14;
+        int th = TTF_FontHeight(font(15)), ah = TTF_FontHeight(font(11));
+        int ty = ry + (rowH - (th + 2 + ah)) / 2;
+        labelPage(fit(queue[i].title, 15, right - tx - 70), tx, ty, 15,
+                  i == cur ? kAccent : kText);
+        labelPage(fit(queue[i].artist, 11, right - tx - 70), tx, ty + th + 2, 11, kDim);
+        char db[16];
+        int sec = (int)queue[i].duration;
+        std::snprintf(db, sizeof db, "%d:%02d", sec / 60, sec % 60);
+        labelPage(db, right - textWidth(db, 11), ry + (rowH - TTF_FontHeight(font(11))) / 2,
+                  11, kDim);
+      }
+      return start;
+    };
+    if (tab == 1) {
+      roundRect(ren_, SDL_Rect{76, 86, 300, 180}, 18, kPanel);
+      time_t tt = std::time(nullptr);
+      std::tm tm{};
+      localtime_r(&tt, &tm);
+      char month[16], day[8];
+      std::strftime(month, sizeof month, "%m月", &tm);
+      std::strftime(day, sizeof day, "%d", &tm);
+      static const char* wd[7] = {"周日", "周一", "周二", "周三", "周四", "周五", "周六"};
+      labelPage(month, 100, 104, 18, kAccent);
+      labelPage(day, 96, 132, 58, kText);
+      labelPage(wd[tm.tm_wday], 220, 158, 16, kDim);
+      labelPage("今日推荐", 220, 190, 16, kText);
+      char cnt[32];
+      std::snprintf(cnt, sizeof cnt, "%zu 首", queue.size());
+      labelPage(cnt, 220, 216, 13, kDim);
+      playAllButton(826, 96);
+      songRows(76, 296, 900, 40, 11);
+      return;
+    }
+    if (tab == 2) {
+      playAllButton(76, 86);
+      char cnt[32];
+      std::snprintf(cnt, sizeof cnt, "%zu 首", queue.size());
+      labelPage(cnt, 976 - textWidth(cnt, 14), 98, 14, kDim);
+      songRows(76, 164, 900, 52, 11);
+      return;
+    }
+    if (tab == 5) {
+      const double step = (900.0 - 170.0) / 3.0;
+      for (size_t i = 0; i < page.charts.size() && i < 4; ++i) {
+        int x = 76 + (int)std::lround((double)i * step);
+        coverCard(x, 86, 170, page.charts[i].coverPath, page.charts[i].title,
+                  page.charts[i].subtitle, (int)i == page.selectedChart);
+      }
+      if (page.selectedChart >= 0) {
+        roundRect(ren_, SDL_Rect{802, 356, 150, 32}, 16, SDL_Color{26, 52, 40, 255});
+        labelPage("全部播放", 802 + 75 - textWidth("全部播放", 15) / 2, 363, 15, kAccent);
+        if (page.listLoading)
+          labelPage("正在加载…", 464, 420, 17, kDim);
+        else
+          songRows(76, 400, 900, 48, 7);
+      } else {
+        labelPage("选择一个热歌歌单查看歌曲", 76, 340, 16, kDim);
+      }
+      return;
+    }
+    if (tab == 3) {
+      if (playlists.empty()) {
+        labelPage("暂无歌单，或加载失败", 76, 110, 17, kDim);
+      } else {
+        int totalRows = ((int)playlists.size() + 1) / 2;
+        int maxStart = std::max(0, (totalRows - 3) * 2);
         int start = std::max(0, std::min(playlistScroll, maxStart));
-        int y = 160;
-        for (int i = start; i < (int)playlists.size() && i < start + rows; ++i, y += rowH) {
-          SDL_Rect row{108, y, 848, rowH - 8};
-          roundRect(ren_, row, 12, SDL_Color{23, 26, 34, 255});
-          char idx[8];
-          std::snprintf(idx, sizeof idx, "%02d", i + 1);
-          labelPage(idx, 128, y + 17, 14, kDim);
-          labelPage(fit(playlists[i].title, 18, 650), 174, y + 10, 18, kText);
-          labelPage(fit(playlists[i].subtitle, 13, 650), 174, y + 35, 13, kDim);
-          labelPage("›", 930, y + 12, 22, kDim);
+        start = (start / 2) * 2;
+        int startRow = start / 2;
+        for (int i = start; i < (int)playlists.size(); ++i) {
+          int col = i % 2;
+          int row = i / 2 - startRow;
+          if (row < 0 || row > 2) continue;
+          int cx = 76 + col * 224, cy = 86 + row * 226;
+          coverCard(cx, cy, 170, playlists[i].coverPath, playlists[i].title,
+                    "", i == page.selectedPlaylist);
         }
+      }
+      // This panel and every row intentionally use the exact Now Playing queue geometry.
+      const int qx = 600, qy = 86, qw = 376, qh = 650;
+      roundRect(ren_, SDL_Rect{qx, qy, qw, qh}, 18, kPanel);
+      labelPage("播放列表", qx + 22, qy + 20, 22, kText);
+      char cnt[32];
+      int listCount = page.selectedPlaylist >= 0 ? (int)queue.size() : 0;
+      std::snprintf(cnt, sizeof cnt, "%d / %d", page.selectedPlaylist >= 0 ? cur + 1 : 0,
+                    listCount);
+      int cw = textWidth(cnt, 14);
+      labelPage(cnt, qx + qw - 22 - cw, qy + 27, 14, kDim);
+      if (page.selectedPlaylist >= 0) {
+        roundRect(ren_, SDL_Rect{728, 99, 120, 34}, 17, SDL_Color{26, 52, 40, 255});
+        labelPage("全部播放", 788 - textWidth("全部播放", 14) / 2, 107, 14, kAccent);
+      }
+      const int rows = 11, rowH = 52;
+      int maxStart = std::max(0, (int)queue.size() - rows);
+      int start = std::max(0, std::min(queueScroll_, maxStart));
+      int y = qy + 62;
+      if (page.selectedPlaylist >= 0 && page.listLoading)
+        labelPage("正在加载…", qx + qw / 2 - 48, qy + qh / 2 - 10, 17, kDim);
+      if (page.selectedPlaylist >= 0 && !page.listLoading)
+      for (int i = start; i < (int)queue.size() && i < start + rows; ++i, y += rowH) {
+        const Song& sg = queue[i];
+        SDL_Rect row{qx + 10, y + 3, qw - 20, rowH - 6};
+        if (i == cur) roundRect(ren_, row, row.h / 2, SDL_Color{255, 255, 255, 18});
+        char idx[8];
+        std::snprintf(idx, sizeof idx, "%02d", i + 1);
+        int idxH = TTF_FontHeight(font(13));
+        labelPage(idx, qx + 22, y + (rowH - idxH) / 2, 13, kDim);
+        int textX = qx + 52, right = qx + qw - 18;
+        int titleMax = std::max(60, right - textX - 44);
+        std::string title = fit(sg.title, 17, titleMax);
+        std::string artist = fit(sg.artist, 12, titleMax);
+        int th = TTF_FontHeight(font(17)), ah = TTF_FontHeight(font(12));
+        int ty = y + (rowH - (th + 2 + ah)) / 2;
+        labelPage(title, textX, ty, 17, i == cur ? kAccent : kText);
+        labelPage(artist, textX, ty + th + 2, 12, kDim);
+        char db[16];
+        int sec = (int)sg.duration;
+        std::snprintf(db, sizeof db, "%d:%02d", sec / 60, sec % 60);
+        int dh = TTF_FontHeight(font(12)), dw = textWidth(db, 12);
+        labelPage(db, right - dw, y + (rowH - dh) / 2, 12, kDim);
+        if (i < (int)offline.size() && offline[i])
+          labelPage("↓", right - dw - 18, y + (rowH - dh) / 2, 12, kAccent);
+        if (i == downloadRow && downloadProgress >= 0.0) {
+          int barW = (int)((row.w - 20) * std::max(0.0, std::min(1.0, downloadProgress)));
+          if (barW > 0) fillRect(ren_, SDL_Rect{qx + 16, y + rowH - 5, barW, 2}, kAccent);
+        }
+      }
+      if (loadingMore) {
+        const int iw = 168, ih = 24;
+        int ix = qx + (qw - iw) / 2, iy = qy + qh - 32;
+        roundRect(ren_, SDL_Rect{ix, iy, iw, ih}, 12, SDL_Color{15, 17, 23, 255});
+        labelPage("正在加载更多…", ix + 28, iy + 4, 12, kDim);
       }
     } else {
       const int valueRight = 976;
@@ -520,17 +818,37 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
       labelPage("退出登录", 796 + bw2 / 2 - textWidth("退出登录", 17) / 2, by + 11, 17,
                 loggedIn ? kDim : SDL_Color{90, 94, 104, 255});
 
-      labelPage("音频", 76, 450, 16, kAccent);
-      labelPage("音频输出", 76, 484, 16, kText);
-      labelPage("ALSA / aw88166", valueRight - textWidth("ALSA / aw88166", 16), 484, 16, kDim);
-      labelPage("播放音质", 76, 520, 16, kText);
-      labelPage("VIP 320K", valueRight - textWidth("VIP 320K", 16), 520, 16, kDim);
+      labelPage("缓存", 76, 446, 16, kText);
+      char cacheText[32];
+      if (cacheBytes >= 1024 * 1024)
+        std::snprintf(cacheText, sizeof cacheText, "%.1f MB", cacheBytes / 1048576.0);
+      else
+        std::snprintf(cacheText, sizeof cacheText, "%.0f KB", cacheBytes / 1024.0);
+      labelPage(cacheText, 730 - textWidth(cacheText, 14), 448, 14, kDim);
+      roundRect(ren_, SDL_Rect{748, 436, 110, 36}, 18, SDL_Color{27, 30, 38, 255});
+      labelPage("清缓存", 748 + 55 - textWidth("清缓存", 13) / 2, 446, 13, kText);
+      roundRect(ren_, SDL_Rect{866, 436, 110, 36}, 18, SDL_Color{27, 30, 38, 255});
+      labelPage("清离线", 866 + 55 - textWidth("清离线", 13) / 2, 446, 13, kText);
 
-      labelPage("睡眠定时", 76, 580, 16, kAccent);
+      labelPage("音频", 76, 482, 16, kAccent);
+      labelPage("音频输出", 76, 516, 16, kText);
+      labelPage("ALSA / aw88166", valueRight - textWidth("ALSA / aw88166", 16), 516, 16, kDim);
+      labelPage("播放音质", 76, 552, 16, kText);
+      const char* qualityLabels[3] = {"320K", "128K", "AAC"};
+      for (int i = 0; i < 3; ++i) {
+        int bx = 600 + i * 128, bw = 120;
+        bool on = audioQuality == i;
+        roundRect(ren_, SDL_Rect{bx, 538, bw, 36}, 18,
+                  on ? SDL_Color{26, 52, 40, 255} : SDL_Color{27, 30, 38, 255});
+        labelPage(qualityLabels[i], bx + bw / 2 - textWidth(qualityLabels[i], 14) / 2, 548,
+                  14, on ? kAccent : kDim);
+      }
+
+      labelPage("睡眠定时", 76, 610, 16, kAccent);
       const char* sleepLabels[6] = {"关闭", "15 分", "30 分", "60 分", "90 分", "120 分"};
       const int sleepVals[6] = {0, 15, 30, 60, 90, 120};
       for (int i = 0; i < 6; ++i) {
-        int bx = 76 + i * 151, bw = (i == 5) ? 145 : 143, byy = 622, bh = 44;
+        int bx = 76 + i * 151, bw = (i == 5) ? 145 : 143, byy = 652, bh = 44;
         bool on = sleepMinutes == sleepVals[i];
         roundRect(ren_, SDL_Rect{bx, byy, bw, bh}, 22,
                   on ? SDL_Color{26, 52, 40, 255} : SDL_Color{27, 30, 38, 255});
@@ -569,8 +887,35 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
                         : tab == 4 ? "设置"
                         : tab == 5 ? "热歌榜"
                                    : "正在播放";
-  label(tabName, 76, 22, 18, kDim);
-  label("RG DS Plus", kWidth - 48 - textWidth("RG DS Plus", 14), 25, 14, kDim);
+  label(tabName, 76, 22, 22, kText);
+  std::string rightStatus;
+  if (downloadProgress >= 0.0) {
+    char sb[48];
+    if (downloadPending > 0)
+      std::snprintf(sb, sizeof sb, "下载 %d%% +%d",
+                    std::max(0, std::min(99, (int)(downloadProgress * 100))), downloadPending);
+    else
+      std::snprintf(sb, sizeof sb, "下载 %d%%",
+                    std::max(0, std::min(99, (int)(downloadProgress * 100))));
+    rightStatus = sb;
+  } else if (sleepRemainingSec > 0) {
+    char sb[32];
+    std::snprintf(sb, sizeof sb, "睡眠 %d:%02d", sleepRemainingSec / 60,
+                  sleepRemainingSec % 60);
+    rightStatus = sb;
+  }
+  int batteryRight = kWidth - 48;
+  if (batteryPct_ >= 0) {
+    std::string bpct = std::to_string(batteryPct_) + "%" + (batteryCharging_ ? "+" : "");
+    int batteryW = textWidth(bpct, 14) + 6 + 33;
+    if (!rightStatus.empty()) {
+      int statusRight = batteryRight - batteryW - 16;
+      label(rightStatus, statusRight - textWidth(rightStatus, 14), 25, 14, kDim);
+    }
+    drawBatteryBadge(batteryRight, 25);
+  } else if (!rightStatus.empty()) {
+    label(rightStatus, batteryRight - textWidth(rightStatus, 14), 25, 14, kDim);
+  }
 
   // Bitrate / format / online: one capsule per item, above the progress bar.
   {
@@ -618,15 +963,26 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   };
 
   circle(ren_, 332, 270, 46, kAccent);
-  circle(ren_, 232, 270, 34, kPanel);
-  circle(ren_, 432, 270, 34, kPanel);
+  circle(ren_, 232, 270, 34, SDL_Color{44, 49, 61, 255});
+  circle(ren_, 432, 270, 34, SDL_Color{44, 49, 61, 255});
   playIcon(332, 270, 22, SDL_Color{10, 22, 16, 255});
   prevIcon(232, 270, 14, kText);
   nextIcon(432, 270, 14, kText);
+  if (transportFlash_) {
+    int cx = transportFlash_ == 1 ? 232 : 432;
+    // Whole transport button stays green only while the touch is held.
+    circle(ren_, cx, 270, 34, kAccent);
+    if (transportFlash_ == 1)
+      prevIcon(cx, 270, 14, SDL_Color{10, 22, 16, 255});
+    else
+      nextIcon(cx, 270, 14, SDL_Color{10, 22, 16, 255});
+    const char* text = transportFlash_ == 1 ? "上一首" : "下一首";
+    label(text, cx - textWidth(text, 14) / 2, 318, 14, kAccent);
+  }
 
   // Progress: above the transport buttons.
   // Capsule progress, exactly as wide as the key-hint bar (76..560).
-  const int px = 76, py = 136, pw = 484, ph = 8;
+  const int px = 76, py = 164, pw = 484, ph = 8;
   roundRect(ren_, SDL_Rect{px, py, pw, ph}, ph / 2, SDL_Color{40, 43, 52, 255});
   double dur = song.duration > 0.1 ? song.duration : 1.0;
   int filled = (int)(std::max(0.0, std::min(1.0, pos / dur)) * pw);
@@ -642,6 +998,14 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
   fmt(dur, t2, sizeof t2);
   label(t1, px, py + 20, 16, kDim);
   label(t2, px + pw - textWidth(t2, 16), py + 20, 16, kDim);
+  if (scrubbing) {
+    int bw = std::max(64, textWidth(t1, 14) + 28), bh = 28;
+    int bx = std::max(px, std::min(knobX - bw / 2, px + pw - bw));
+    int by = py - 8 - bh;
+    int th = TTF_FontHeight(font(14));
+    roundRect(ren_, SDL_Rect{bx, by, bw, bh}, 14, SDL_Color{26, 30, 38, 255});
+    label(t1, bx + (bw - textWidth(t1, 14)) / 2, by + (bh - th) / 2, 14, kAccent);
+  }
 
   // Play-order buttons: three icon buttons under the transport.
   auto loopIcon = [&](int cx, int cy, int w, int h, SDL_Color c, bool one) {
@@ -658,7 +1022,7 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     }
   };
   auto orderButton = [&](int x, int w, bool active, int kind) {
-    roundRect(ren_, SDL_Rect{x, 366, w, 48}, 24,
+    roundRect(ren_, SDL_Rect{x, 372, w, 36}, 18,
               active ? SDL_Color{26, 52, 40, 255} : kPanel);
     SDL_Color c = active ? kAccent : kDim;
     int cx = x + w / 2, cy = 390;
@@ -670,15 +1034,21 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
       triangle(cx + 20, cy, 5, false, c);
     } else if (kind == 1) {
       loopIcon(cx, cy, 26, 14, c, true);
-    } else {
+    } else if (kind == 2) {
       loopIcon(cx, cy, 26, 14, c, false);
+    } else {
+      SDL_RenderDrawLine(ren_, cx - 16, cy - 8, cx + 12, cy + 8);
+      SDL_RenderDrawLine(ren_, cx - 16, cy + 8, cx + 12, cy - 8);
+      triangle(cx + 16, cy + 8, 5, false, c);
+      triangle(cx + 16, cy - 8, 5, false, c);
     }
   };
-  // The three mode buttons fill the same 76..560 row as the progress/status bars.
-  const int bw = (484 - 2 * 12) / 3;  // 153
+  // Four mode buttons share the 76..560 row.
+  const int bw = (484 - 3 * 12) / 4;  // 112
   orderButton(76, bw, mode == "顺序播放", 0);
   orderButton(76 + bw + 12, bw, mode == "单曲循环", 1);
-  orderButton(76 + 2 * (bw + 12), 484 - 2 * (bw + 12), mode == "列表循环", 2);
+  orderButton(76 + 2 * (bw + 12), bw, mode == "列表循环", 2);
+  orderButton(76 + 3 * (bw + 12), bw, mode == "随机播放", 3);
 
   // Lyric offset: three pill buttons, same footprint as before.
   {
@@ -694,6 +1064,10 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     std::snprintf(sbuf, sizeof sbuf, "%+.1fs", lyricOffset);
     offsetCapsule(278, sbuf, true);
     offsetCapsule(356, "+0.5", false);
+    roundRect(ren_, SDL_Rect{500, 450, 84, 34}, 17,
+              translationOn_ ? SDL_Color{26, 52, 40, 255} : SDL_Color{27, 30, 38, 255});
+    const char* tt = translationOn_ ? "译 开" : "译 关";
+    label(tt, 542 - textWidth(tt, 14) / 2, 458, 14, translationOn_ ? kAccent : kDim);
   }
 
   // Right: queue / playlist, Bilinana-style.
@@ -734,7 +1108,14 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     char db[16];
     fmt(s.duration, db, sizeof db);
     int dh = TTF_FontHeight(font(12));
-    label(db, right - textWidth(db, 12), y + (rowH - dh) / 2, 12, kDim);
+    int dw = textWidth(db, 12);
+    label(db, right - dw, y + (rowH - dh) / 2, 12, kDim);
+    if (i < (int)offline.size() && offline[i])
+      label("↓", right - dw - 18, y + (rowH - dh) / 2, 12, kAccent);
+    if (i == downloadRow && downloadProgress >= 0.0) {
+      int barW = (int)((row.w - 20) * std::max(0.0, std::min(1.0, downloadProgress)));
+      if (barW > 0) fillRect(ren_, SDL_Rect{qx + 16, y + rowH - 5, barW, 2}, kAccent);
+    }
   }
   if (loadingMore) {
     const int iw = 168, ih = 24;
@@ -751,15 +1132,17 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
                  kAccent, 255);
   }
   if (queueMenuRow >= 0 && queueMenuRow < (int)queue.size()) {
-    const int mx = 648, my = 250, mw = 320, mh = 316;
+    const int mx = 648, my = 200, mw = 320, mh = 490;
     roundRect(ren_, SDL_Rect{mx, my, mw, mh}, 18, SDL_Color{18, 21, 28, 255});
     roundOutline(ren_, SDL_Rect{mx, my, mw, mh}, 18, SDL_Color{70, 76, 90, 255}, 255);
     label("队列操作", mx + 24, my + 16, 20, kText);
     label(fit(queue[queueMenuRow].title, 13, 250), mx + 24, my + 46, 13, kDim);
-    const char* items[5] = {"下一首播放", "上移", "下移", "删除", "取消"};
-    for (int i = 0; i < 5; ++i) {
+    const char* items[9] = {"下一首播放", "上移", "下移",
+                            queueMenuOffline ? "删除离线" : "下载", "删除",
+                            "按歌名排序", "按歌手排序", "去重", "取消"};
+    for (int i = 0; i < 9; ++i) {
       int bx = mx + 20, by = my + 78 + i * 45, bw = mw - 40, bh = 38;
-      bool danger = i == 3;
+      bool danger = i == 4;
       roundRect(ren_, SDL_Rect{bx, by, bw, bh}, 19,
                 danger ? SDL_Color{72, 38, 42, 255} : SDL_Color{27, 30, 38, 255});
       label(items[i], bx + bw / 2 - textWidth(items[i], 15) / 2, by + 9, 15,
@@ -773,7 +1156,7 @@ void BottomScreen::draw(const Song& song, double pos, bool playing, const std::s
     const int barX = 76, barY = 684, barW = 484, barH = 52;
     roundRect(ren_, SDL_Rect{barX, barY, barW, barH}, 16, SDL_Color{15, 17, 23, 255});
     const char* keys[5] = {"START", "L/R", "Y", "SELECT", "B"};
-    const char* descs[5] = {"播放/暂停", "切歌", "顺序", "队列", "退出"};
+    const char* descs[5] = {"播放/暂停", "切歌", "模式", "队列", "退出"};
     int kw[5], dw[5], total = 0;
     for (int i = 0; i < 5; ++i) {
       kw[i] = textWidth(keys[i], 12) + 16;

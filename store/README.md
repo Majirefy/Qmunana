@@ -1,6 +1,6 @@
 # Qmunana — BananaOS Store package
 
-Store submission + release tooling for **Qmunana 1.1.2**.
+Store submission + release tooling for **Qmunana 1.2.0**.
 
 ## Versioning and branches
 
@@ -61,10 +61,10 @@ The ready catalog branch is `Majirefy:store/qmunana` on the BananaLinux fork:
 cp -a ../../Bilinana/store/runtime/. store/runtime/
 make store-bin
 ./store/package.sh
-./store/validate.sh dist/Qmunana-1.1.2-aarch64.zip
+./store/validate.sh dist/Qmunana-1.2.0-aarch64.zip
 ```
 
-Upload the zip to GitHub release `v0.1.0`.
+Upload the zip to GitHub release `v1.2.0`.
 
 ## First-time catalog merge
 
@@ -75,7 +75,7 @@ Store to offer an update.
 
 ## Release checklist
 
-- [ ] `VERSION` and package `VERSION` match.
+- [x] `VERSION` and package `VERSION` match (1.2.0).
 - [ ] `bin/qmunana` is aarch64 and starts from the extracted directory.
 - [ ] `libmpv.so.2`, libass, stubs are present.
 - [ ] `data/` + `cache/` are in `package.keep`.

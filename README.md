@@ -13,23 +13,25 @@ source; the bottom panel is a touch-first player with a left icon tab bar.
 
 ## Release
 
-Current release: [Qmunana 1.1.2](https://github.com/Majirefy/Qmunana/releases/tag/v1.1.2)  
-Release asset: [Qmunana-1.1.2-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.1.2/Qmunana-1.1.2-aarch64.zip)
+Current release: [Qmunana 1.2.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.2.0)
 
-## Status — 1.1.2
+Release asset: [Qmunana-1.2.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.2.0/Qmunana-1.2.0-aarch64.zip)
 
-- Startup restores the last list/song/position but stays paused on the Now Playing tab
-- QQ Music login by QR (ptlogin QR → QQConnect → music key) and session refresh
-- Hot chart, daily recommendations, liked songs and user playlists
+## Status — 1.2.0
+
+- Separate Daily, Liked, Playlists and Hot Chart pages with the Now Playing margins
+- Async `PageLoader` for every library page/card/Play All action; tab switching is immediate
+- Page cache with a five-minute quiet background refresh plus a manual Refresh button
 - Full liked/playlist libraries load in the background (30/page), with no 600-song cap
-- Queue drag reorder, play-next, delete; bounded cover/lyric LRU cache
-- Lyric translation and ±10 s lyric offset
-- Album cover, lyrics, KTV highlight, stable end-of-song lyrics, 360 ms dissolve transition
+- Queue drag reorder, play-next, delete, title/artist sort, duplicate removal; edits persist immediately
+- Lyric translation fetched from the musicu lyric endpoint when QQ supplies it; visible toggle in the player
+- Album cover, KTV lyrics, ±10 s per-song lyric offset, 360 ms top-screen dissolve
 - Left icon tab bar: Now Playing / Daily / Liked / Playlists / Hot Chart / Settings
-- Touch: progress drag, transport, order mode, 11-row queue scroll, playlist selection, long-press queue actions
-- Resume: last source, song and playback position across restarts
-- Sleep timer (off / 15 / 30 / 60 / 90 / 120 min), single-select
-- Brightness and system volume sliders
+- Hot chart cards use real first-track covers and align to the full 76–976 content width
+- Offline download (one at a time, queueable), offline marker, clear-cache and clear-offline actions
+- Audio quality selector 320K / 128K / AAC; sleep timer with countdown in the status area
+- Battery icon + percentage replaced the header brand; About panel with version/credits
+- Login QR uses a unique path per attempt, fixing stale QR codes
 - QQ profile avatar + nickname, logout confirmation, in-app QR account switching
 - Lid close/open handling, bottom-panel backlight keeper, aw88166 amplifier watchdog
 - Dual-screen KMSDRM + OpenGL ES 2 + libmpv audio-only playback
@@ -44,9 +46,10 @@ Release asset: [Qmunana-1.1.2-aarch64.zip](https://github.com/Majirefy/Qmunana/r
 | `L2` / `R2` | Seek −10 s / +10 s |
 | `Y` | Cycle play mode |
 | `SELECT` | Open queue overlay |
-| `B` | Quit (from player page) |
+| `B` | Close About; otherwise quit |
 | Touch | Tabs, progress drag, transport, queue scroll, playlist select |
 | Long-press queue row | Release = actions; drag = reorder |
+| Long-press queue actions | Play next / move / download / delete / sort / dedupe |
 | `VOL±` | System volume (system OSD) |
 
 ## Install
@@ -78,7 +81,7 @@ device once).
 make                         # host build
 make store-bin               # aarch64 Store binary
 ./store/package.sh           # reproduce the release zip
-./store/validate.sh dist/Qmunana-1.1.2-aarch64.zip
+./store/validate.sh dist/Qmunana-1.2.0-aarch64.zip
 ```
 
 The Store binary links `libmpv`, `libass` and the stubs relative to its own directory
@@ -125,15 +128,12 @@ resume file stay in the app's `data/` and `cache/` folders. There is no telemetr
 - Liked songs and playlists page 30 songs at a time in the background. The first page appears
   immediately, but a very large library (3000+ songs) can take tens of seconds to finish appending.
 - Deep resume searches pages in the background and stays paused until the saved track is found.
-- The Hot Chart tab loads only the first 12 tracks; chart paging is not implemented yet.
-- The cover/blur/lyric texture LRU is capped at 6 tracks; there is no total app-cache size
-  limit or clear-cache UI yet.
-- Queue order/edits are session-only. Restart restores the source, current song and position,
-  not the full edited queue.
-- Lyric offset is global to the session and is not saved per song. Translation appears only
-  when QQ supplies a `trans` lyric, with no romanization toggle.
-- Audio quality follows the account's 320K path; there is no quality selector or offline
-  download mode.
+- Hot charts load the first 100 tracks; chart pagination is not implemented.
+- True overlapping crossfade is not available: the device ALSA output is exclusive (`hw:1`
+  through banana_eq), so a second simultaneous player gets `Device or resource busy`.
+- Translation only appears when QQ supplies a translation; many foreign songs have none.
+  Romanization is not shown.
+- Red-heart write, search and comments are not included in 1.2.0.
 - The Store catalog entry needs a one-time merge into the BananaOS upstream catalog.
 
 ## Credits
