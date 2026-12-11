@@ -15,6 +15,7 @@ Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **Banan
 当前版本：[Qmunana 1.2.0](https://github.com/Majirefy/Qmunana/releases/tag/v1.2.0)
 发布资产：[Qmunana-1.2.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.2.0/Qmunana-1.2.0-aarch64.zip)
 
+开发笔记与移植踩坑（给后续贡献者/Agent）：[AGENTS.md](AGENTS.md)
 
 ## 状态 — 1.2.0
 

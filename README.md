@@ -17,6 +17,8 @@ Current release: [Qmunana 1.2.0](https://github.com/Majirefy/Qmunana/releases/ta
 
 Release asset: [Qmunana-1.2.0-aarch64.zip](https://github.com/Majirefy/Qmunana/releases/download/v1.2.0/Qmunana-1.2.0-aarch64.zip)
 
+Developer notes and porting pitfalls for future contributors/agents: [AGENTS.md](AGENTS.md)
+
 ## Status — 1.2.0
 
 - Separate Daily, Liked, Playlists and Hot Chart pages with the Now Playing margins
