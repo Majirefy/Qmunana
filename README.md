@@ -2,10 +2,11 @@
 
 **[English](README.md) · [简体中文](README.zh-CN.md)**
 
-**QQ Music, on both screens of the RG DS Plus.**
+**QQ Music, on both screens of the RG DS Plus / RG DS.**
 
 Qmunana is an unofficial, native dual-screen QQ Music client for **BananaOS 0.6.0** on the
-Anbernic RG DS Plus. The top panel shows the album cover, KTV-style lyrics and the current
+Anbernic RG DS Plus and RG DS (the 1024×768 logical layout is scaled onto the RG DS
+640×480 panels). The top panel shows the album cover, KTV-style lyrics and the current
 source; the bottom panel is a touch-first player with a left icon tab bar.
 
 ![Top screen](docs/screenshots/top.png)

@@ -2,9 +2,9 @@
 
 **[English](README.md) · [简体中文](README.zh-CN.md)**
 
-**让 QQ 音乐同时出现在 RG DS Plus 的两块屏幕上。**
+**让 QQ 音乐同时出现在 RG DS Plus / RG DS 的两块屏幕上。**
 
-Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **BananaOS 0.6.0** / Anbernic RG DS Plus。
+Qmunana 是一个非官方、原生双屏的 QQ 音乐客户端，面向 **BananaOS 0.6.0** / Anbernic RG DS Plus 与 RG DS（640×480 面板按逻辑 1024×768 等比缩放）。
 上屏显示专辑封面、KTV 歌词和当前来源；下屏是触摸优先的播放器，左侧为图标 TabBar。
 
 ![上屏](docs/screenshots/top.png)

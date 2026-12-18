@@ -2,6 +2,16 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.2.1 — 2026-12-18
+
+### RG DS 适配
+
+- 新增 RG DS（双 640×480 面板）支持：窗口尺寸从 SDL/KMS 读取实际屏幕模式，渲染固定按逻辑
+  1024×768 布局并通过 `SDL_RenderSetLogicalSize` 缩放，RG DS 上 5/8 等比输出；RG DS Plus 保持 1024×768。
+- 启动日志打印实际面板尺寸与逻辑尺寸（`panel=WxH logical=1024x768`）；触摸仍按触摸芯片
+  raw 范围映射到逻辑 1024×768，落点与命中区不变。
+- Store 条目 `devices` 增加 `rgds`。
+
 ## 1.2.0 — 2026-12-09
 
 ### 资料库页面
