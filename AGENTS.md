@@ -3,8 +3,9 @@
 > 这不是用户文档，而是一份**工程踩坑记录**：Qmunana 从 0.1.0 到 1.2.0 的开发、实机适配、
 > QQ 登录/接口调试和双屏 UI 打磨中，真正花过时间的问题、错误日志和修法。
 >
-> 基线：Anbernic RG DS Plus / BananaOS 0.6.0 / kernel `7.2.7-banana` / 双 1024×768 DSI 屏。
-> 当前版本：`1.2.0`（`main`）。先读 [`README.md`](README.md)、
+> 基线：Anbernic RG DS Plus（双 1024×768 DSI 屏）/ RG DS（双 640×480 面板，逻辑 1024×768 经
+> `SDL_RenderSetLogicalSize` 缩放）/ BananaOS 0.6.0 / kernel `7.2.7-banana`。
+> 当前版本：`1.2.1`（`main`）。先读 [`README.md`](README.md)、
 > [`docs/architecture.md`](docs/architecture.md)、[`docs/bananaos.md`](docs/bananaos.md)。
 
 ---

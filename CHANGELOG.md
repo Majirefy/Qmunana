@@ -2,6 +2,19 @@
 
 **[English](CHANGELOG.md) · [简体中文](CHANGELOG.zh-CN.md)**
 
+## 1.2.1 — 2026-12-18
+
+### RG DS support
+
+- Added RG DS (dual 640×480 panels) support: window sizes now come from the
+  real SDL/KMS display mode, while the UI keeps its fixed 1024×768 logical
+  layout and is scaled with `SDL_RenderSetLogicalSize` (5/8 output on RG DS,
+  unchanged 1024×768 on RG DS Plus).
+- Startup logs print the real panel size and logical size
+  (`panel=WxH logical=1024x768`); touch input keeps mapping the digitizer's raw
+  ABS range into logical 1024×768, so hit boxes are unchanged.
+- Store entry `devices` now includes `rgds`.
+
 ## 1.2.0 — 2026-12-09
 
 ### Library pages

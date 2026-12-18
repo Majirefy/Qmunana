@@ -518,13 +518,39 @@ int main(int argc, char** argv) {
   const char* drv = SDL_GetCurrentVideoDriver();
   const bool kms = drv && std::strcmp(drv, "kmsdrm") == 0;
   std::fprintf(stderr, "[top] video driver=%s\n", drv ? drv : "?");
+  // RG DS has 640x480 panels; RG DS Plus has 1024x768. Read the real mode
+  // from SDL/KMS and render the fixed 1024x768 logical layout through
+  // SDL_RenderSetLogicalSize, so every UI coordinate and hit box stays in
+  // logical pixels on both handhelds.
+  auto displayModeSize = [](int display, int* w, int* h) {
+    SDL_DisplayMode mode{};
+    if (display >= 0 && display < SDL_GetNumVideoDisplays() &&
+        SDL_GetCurrentDisplayMode(display, &mode) == 0 && mode.w > 0 && mode.h > 0) {
+      *w = mode.w;
+      *h = mode.h;
+      return true;
+    }
+    SDL_Rect bounds{};
+    if (display >= 0 && display < SDL_GetNumVideoDisplays() &&
+        SDL_GetDisplayBounds(display, &bounds) == 0 && bounds.w > 0 && bounds.h > 0) {
+      *w = bounds.w;
+      *h = bounds.h;
+      return true;
+    }
+    return false;
+  };
+  int topW = qq::kWidth, topH = qq::kHeight;
+  if (kms && !displayModeSize(0, &topW, &topH)) {
+    topW = qq::kWidth;
+    topH = qq::kHeight;
+  }
   Uint32 winFlags = headless ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN;
   if (kms) winFlags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
   int wx = kms ? SDL_WINDOWPOS_UNDEFINED_DISPLAY(0)
                : (headless ? SDL_WINDOWPOS_CENTERED : SDL_WINDOWPOS_CENTERED);
   int wy = kms ? SDL_WINDOWPOS_UNDEFINED_DISPLAY(0) : SDL_WINDOWPOS_CENTERED;
-  SDL_Window* win = SDL_CreateWindow("Qmunana — top screen", wx, wy, qq::kWidth,
-                                     qq::kHeight, winFlags);
+  SDL_Window* win = SDL_CreateWindow("Qmunana — top screen", wx, wy, topW,
+                                     topH, winFlags);
   if (!win) {
     std::fprintf(stderr, "[top] window: %s\n", SDL_GetError());
     return 1;
@@ -537,10 +563,14 @@ int main(int argc, char** argv) {
     std::fprintf(stderr, "[top] renderer: %s\n", SDL_GetError());
     return 1;
   }
+  if (SDL_RenderSetLogicalSize(ren, qq::kWidth, qq::kHeight) != 0) {
+    std::fprintf(stderr, "[top] logical size: %s\n", SDL_GetError());
+  }
   SDL_RendererInfo info{};
   SDL_GetRendererInfo(ren, &info);
-  std::fprintf(stderr, "[top] renderer=%s flags=0x%x\n", info.name ? info.name : "?",
-               info.flags);
+  std::fprintf(stderr, "[top] renderer=%s flags=0x%x panel=%dx%d logical=%dx%d\n",
+               info.name ? info.name : "?", info.flags, topW, topH, qq::kWidth,
+               qq::kHeight);
 
   std::vector<qq::Song> songs;
   songs.push_back({"夜色落在窗台", "林间电台", "夜航", args.assets + "/covers/cover-a.png",
@@ -563,12 +593,19 @@ int main(int argc, char** argv) {
     const int nd = SDL_GetNumVideoDisplays();
     std::fprintf(stderr, "[bottom] displays=%d\n", nd);
     if (nd <= 1) return;
+    int botW = qq::kWidth, botH = qq::kHeight;
+    if (!displayModeSize(1, &botW, &botH)) {
+      botW = qq::kWidth;
+      botH = qq::kHeight;
+    }
     bwin = SDL_CreateWindow("Qmunana — bottom", SDL_WINDOWPOS_UNDEFINED_DISPLAY(1), 0,
-                            qq::kWidth, qq::kHeight, SDL_WINDOW_SHOWN);
+                            botW, botH, SDL_WINDOW_SHOWN);
     if (bwin) {
       bren = SDL_CreateRenderer(bwin, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
       if (!bren) bren = SDL_CreateRenderer(bwin, -1, SDL_RENDERER_SOFTWARE);
       if (bren) {
+        if (SDL_RenderSetLogicalSize(bren, qq::kWidth, qq::kHeight) != 0)
+          std::fprintf(stderr, "[bottom] logical size: %s\n", SDL_GetError());
         bottom = std::make_unique<qq::BottomScreen>();
         if (!bottom->init(bren, args.font, args.fontKr)) bottom.reset();
         if (bottom) {
@@ -577,8 +614,9 @@ int main(int argc, char** argv) {
         }
       }
     }
-    std::fprintf(stderr, "[bottom] window=%s renderer=%s\n", bwin ? "yes" : "NO",
-                 bren ? "yes" : "NO");
+    std::fprintf(stderr, "[bottom] window=%s renderer=%s panel=%dx%d logical=%dx%d\n",
+                 bwin ? "yes" : "NO", bren ? "yes" : "NO", botW, botH, qq::kWidth,
+                 qq::kHeight);
   };
   auto destroyBottom = [&]() {
     if (bottom) bottom.reset();
